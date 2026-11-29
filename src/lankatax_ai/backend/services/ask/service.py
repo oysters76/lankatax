@@ -149,7 +149,6 @@ async def ask(request: AskRequest, *, deps: AskDeps) -> AskOutcome:
             retrieved_chunks=len(retrieved),
         ),
         timings=dict(state.get("timings") or {}),
-        retrieved=retrieved,
     )
 
     if not refused:
