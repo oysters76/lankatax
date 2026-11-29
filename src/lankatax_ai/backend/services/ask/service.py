@@ -165,12 +165,19 @@ def _metadata_url(metadata: dict[str, object]) -> str | None:
 
 
 def _cited_numbers(state: dict[str, object]) -> list[int]:
-    draft = state.get("draft")
-    declared = getattr(draft, "citation_numbers", None)
-    if declared:
-        return [int(number) for number in declared]
+    """Citation markers in the final answer text, in order of first use.
+
+    The draft's declared ``citation_numbers`` are deliberately ignored: the
+    output guard may drop unsupported sentences, so a number the model declared
+    can be absent from (or no longer used in) the text that is actually returned.
+    """
     answer = str(state.get("answer") or "")
-    return sorted({int(match) for match in _CITATION_RE.findall(answer)})
+    numbers: list[int] = []
+    for match in _CITATION_RE.findall(answer):
+        number = int(match)
+        if number not in numbers:
+            numbers.append(number)
+    return numbers
 
 
 def _source(citation: Citation) -> dict[str, object]:

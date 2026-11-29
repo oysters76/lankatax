@@ -183,6 +183,7 @@ async def test_timeout_maps_to_an_upstream_error(monkeypatch):
 async def test_unknown_citation_numbers_are_dropped():
     graph = _FakeGraph(
         _answer_state(
+            answer="PAYE is 18% [3].",
             draft=AnswerDraft(answer="PAYE is 18% [3].", citation_numbers=[3]),
         )
     )
@@ -214,3 +215,23 @@ async def test_busy_slot_rejects_before_running_the_graph():
 
     assert graph.calls == []
     slots.release()
+
+
+async def test_citations_come_from_the_answer_text_not_the_draft_declaration():
+    first = _result()
+    second = _result()
+    graph = _FakeGraph(
+        _answer_state(
+            answer="Employers withhold it monthly [1].",
+            draft=AnswerDraft(
+                answer="Employers withhold it monthly [1].",
+                citation_numbers=[1, 2],
+            ),
+            retrieved=[first, second],
+        )
+    )
+
+    outcome = await ask(AskRequest(question="How is PAYE withheld?"), deps=_deps(graph))
+
+    assert len(outcome.citations) == 1
+    assert outcome.citations[0].chunk_id == str(first.chunk_id)

@@ -56,8 +56,10 @@ def _strict_suffix(state: AskState) -> str:
     bullets = "\n".join(f"- {claim}" for claim in claims)
     return (
         f"{STRICT_SUFFIX}\n\nThe previous draft made these statements, which the "
-        f"retrieved documents do not support. Cite an explicit sentence that states "
-        f"each one, or remove it:\n{bullets}"
+        "retrieved documents do not support. Rewrite the answer so every clause is "
+        "stated explicitly in the context and cites the block that states it: keep "
+        "the clauses that are supported, and re-cite or remove only the unsupported "
+        f"parts.\n{bullets}"
     )
 
 
