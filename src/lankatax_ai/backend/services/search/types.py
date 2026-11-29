@@ -116,6 +116,8 @@ class SearchOutcome:
     cache_hit: bool = False
     multi_query: bool = False
     context: str | None = None
+    #: Chunks actually rendered as ``[1]``, ``[2]``... in ``context``.
+    context_results: tuple[RetrievalResult, ...] = ()
 
     @property
     def has_results(self) -> bool:

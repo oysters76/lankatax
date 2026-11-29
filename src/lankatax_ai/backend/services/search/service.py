@@ -87,12 +87,16 @@ async def search(
         rerank_end = time.perf_counter()
 
     context: str | None = None
+    context_results: tuple[RetrievalResult, ...] = ()
     if options.include_context and results:
-        context = ContextBuilder(
+        builder = ContextBuilder(
             token_budget=options.effective_token_budget,
             dedup_threshold=options.dedup_threshold,
             embedding_model=EMBEDDING_MODEL,
-        ).build(results)
+        )
+        selected = builder.select(results)
+        context = builder.render(selected)
+        context_results = tuple(selected)
 
     timings = SearchTiming()
     timings.record(search_start=started, search_end=search_end, rerank_end=rerank_end)
@@ -124,4 +128,5 @@ async def search(
         cache_hit=cache_hit,
         multi_query=options.multi_query,
         context=context,
+        context_results=context_results,
     )

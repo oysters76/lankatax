@@ -60,12 +60,17 @@ def _result(
     )
 
 
-def _outcome(results: list[RetrievalResult], context: str) -> SearchOutcome:
+def _outcome(
+    results: list[RetrievalResult],
+    context: str,
+    context_results: tuple[RetrievalResult, ...] | None = None,
+) -> SearchOutcome:
     return SearchOutcome(
         processed_query=PreprocessedQuery(original="q", expanded="q", query_type=QueryType.factual),
         results=results,
         timings=SearchTiming(),
         context=context,
+        context_results=tuple(results) if context_results is None else context_results,
     )
 
 
@@ -380,3 +385,32 @@ async def test_miscited_sentence_is_recited_on_retry():
     assert state["refused"] is False
     assert state["attempts"] == 1
     assert state["answer"] == SUPPORTED_SENTENCE.replace("[1]", "[2]")
+
+
+async def test_citations_resolve_against_the_numbered_context_blocks():
+    shown = _result(content=PAYE_SOURCE)
+    dropped_by_budget = _result(content="unrelated text")
+
+    async def search(query: str) -> SearchOutcome:
+        # Only the first chunk fitted in the context, so it is block [1].
+        return _outcome(
+            [dropped_by_budget, shown],
+            "[1] [Source: PAYE guide]",
+            context_results=(shown,),
+        )
+
+    graph, _ = _graph(
+        {
+            GuardClassification: GuardClassification(allowed=True),
+            AnswerDraft: AnswerDraft(answer=SUPPORTED_SENTENCE, citation_numbers=[1]),
+            GroundingCheck: GroundingCheck(grounded=True),
+        },
+        search,
+    )
+
+    state = await graph.ainvoke(
+        {"question": "How is PAYE withheld by an employer?", "history": [], "attempts": 0}
+    )
+
+    assert state["refused"] is False
+    assert [result.chunk_id for result in state["retrieved"]] == [shown.chunk_id]

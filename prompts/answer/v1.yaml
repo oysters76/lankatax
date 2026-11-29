@@ -14,8 +14,9 @@ messages:
       and never invent figures, dates, sections or procedures.
 
       Rules:
-      - Cite the context blocks you use with bracketed numbers, for example [1]
-        or [2][3]. Use only numbers that exist in the context.
+      - Every context block starts with its number, such as [1]. Cite the blocks
+        you use with those numbers, for example [1] or [2][3]; never renumber
+        them. Use only numbers that exist in the context.
       - Prefer the most specific source; quote amounts and thresholds exactly.
       - If the context does not contain the answer, set `insufficient_context` to
         true and leave `answer` empty. Do not guess.

@@ -22,26 +22,41 @@ class ContextBuilder:
         self._embedding_model = embedding_model
         self._encoder = tiktoken.encoding_for_model(embedding_model)
 
-    def build(self, results: list[RetrievalResult]) -> str:
+    def select(self, results: list[RetrievalResult]) -> list[RetrievalResult]:
+        """Chunks that fit in the context, in the order they will be numbered.
+
+        Callers that resolve ``[n]`` citations must use this same list, because
+        the numbers the model sees are positions in it, not in the raw results.
+        """
         deduped = self._deduplicate(results)
         ordered = self._order_chunks(deduped)
 
-        context_parts: list[str] = []
+        selected: list[RetrievalResult] = []
         tokens_used = 0
-
         for r in ordered:
-            formatted = self._format_chunk(r)
-            chunk_tokens = self._count_tokens(formatted)
+            chunk_tokens = self._count_tokens(self._format_chunk(r, len(selected) + 1))
             if tokens_used + chunk_tokens > self.token_budget:
                 logger.debug(
-                    "Token budget reached (%d/%d), stopping", tokens_used, self.token_budget
+                    "Skipping chunk: %d tokens would exceed budget (%d/%d)",
+                    chunk_tokens,
+                    tokens_used,
+                    self.token_budget,
                 )
-                break
-            context_parts.append(formatted)
+                continue
+            selected.append(r)
             tokens_used += chunk_tokens
 
-        logger.info("Built context: %d chunks, %d tokens", len(context_parts), tokens_used)
-        return "\n\n".join(context_parts)
+        logger.info("Built context: %d chunks, %d tokens", len(selected), tokens_used)
+        return selected
+
+    def build(self, results: list[RetrievalResult]) -> str:
+        return self.render(self.select(results))
+
+    def render(self, selected: list[RetrievalResult]) -> str:
+        """Render numbered blocks; block ``n`` is ``selected[n - 1]``."""
+        return "\n\n".join(
+            self._format_chunk(result, index) for index, result in enumerate(selected, start=1)
+        )
 
     def _deduplicate(self, results: list[RetrievalResult]) -> list[RetrievalResult]:
         kept: list[RetrievalResult] = []
@@ -58,12 +73,13 @@ class ContextBuilder:
         return kept
 
     def _order_chunks(self, results: list[RetrievalResult]) -> list[RetrievalResult]:
-        return sorted(results, key=lambda r: (r.document_id, r.metadata.get("order", 0)))
+        """Most relevant chunk first, so ``[1]`` is the best evidence."""
+        return sorted(results, key=lambda r: r.score, reverse=True)
 
     def _count_tokens(self, text: str) -> int:
         return len(self._encoder.encode(text))
 
-    def _format_chunk(self, result: RetrievalResult) -> str:
+    def _format_chunk(self, result: RetrievalResult, index: int) -> str:
         title = result.metadata.get("document_title", "Unknown")
         url = result.metadata.get("from_url", "")
         kind = result.metadata.get("document_kind", "page")
@@ -80,4 +96,4 @@ class ContextBuilder:
             parts.append(url)
 
         source_line = f"[Source: {', '.join(parts)}]"
-        return f"{source_line}\n{result.content}"
+        return f"[{index}] {source_line}\n{result.content}"

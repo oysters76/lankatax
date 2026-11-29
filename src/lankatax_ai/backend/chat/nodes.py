@@ -162,7 +162,8 @@ class AskNodes:
         started = time.perf_counter()
         outcome = await self._search(state.get("standalone_query") or state["question"])
         return {
-            "retrieved": list(outcome.results),
+            # [n] refers to block n of the context, so keep exactly those chunks.
+            "retrieved": list(outcome.context_results or outcome.results),
             "context": outcome.context or "",
             "timings": _timings(state, "retrieve", started),
         }

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 from uuid import uuid4
 
 import pytest
@@ -45,3 +46,28 @@ def test_low_threshold_collapses_similar_chunks():
     context = builder.build([_result("alpha", [1.0, 0.0]), _result("beta", [0.8, 0.6])])
 
     assert context.count("[Source:") == 1
+
+
+def test_blocks_are_numbered_in_the_order_they_are_selected():
+    builder = ContextBuilder(dedup_threshold=1.0)
+    first = _result("alpha", [1.0, 0.0])
+    second = _result("beta", [0.0, 1.0])
+    first = dataclasses.replace(first, score=0.9)
+    second = dataclasses.replace(second, score=0.5)
+
+    selected = builder.select([first, second])
+    context = builder.render(selected)
+
+    assert [result.chunk_id for result in selected] == [first.chunk_id, second.chunk_id]
+    assert context.startswith("[1] [Source:")
+    assert "[2] [Source:" in context
+    # Built context and citation resolution share one selection.
+    assert builder.build([first, second]) == context
+
+
+def test_selection_skips_chunks_that_do_not_fit_the_budget():
+    builder = ContextBuilder(token_budget=40, dedup_threshold=1.0)
+
+    selected = builder.select([_result("alpha " * 40, [1.0, 0.0]), _result("beta", [0.0, 1.0])])
+
+    assert len(selected) == 1
