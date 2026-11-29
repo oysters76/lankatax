@@ -16,11 +16,7 @@ from lankatax_ai.backend.chat.constants import (
 from lankatax_ai.backend.chat.schemas import AnswerDraft, CondensedQuestion
 from lankatax_ai.backend.chat.types import AskState, SearchRunner
 from lankatax_ai.backend.guardrails.input_validator import InputValidator
-from lankatax_ai.backend.guardrails.output_checker import (
-    OutputChecker,
-    claim_text,
-    split_sentences,
-)
+from lankatax_ai.backend.guardrails.output_checker import OutputChecker
 from lankatax_ai.backend.guardrails.types import (
     GuardrailReason,
     InputGuardResult,
@@ -62,17 +58,6 @@ def _strict_suffix(state: AskState) -> str:
         "the clauses that are supported, and re-cite or remove only the unsupported "
         f"parts.\n{bullets}"
     )
-
-
-def _drop_sentences(answer: str, rejected: tuple[str, ...]) -> str:
-    """Remove whole sentences the deterministic check rejected."""
-    targets = {claim_text(item).lower() for item in rejected}
-    kept = [
-        sentence
-        for sentence in split_sentences(answer)
-        if claim_text(sentence).lower() not in targets
-    ]
-    return " ".join(sentence.strip() for sentence in kept).strip()
 
 
 def _usage(state: AskState, calls: int = 0) -> dict[str, int]:
@@ -241,7 +226,6 @@ class AskNodes:
             answer=answer,
             context=evidence.text,
             citation_count=len(evidence.chunks),
-            sources=[chunk.content for chunk in evidence.chunks],
         )
         update: AskState = {
             "output_guard": result,
@@ -253,21 +237,9 @@ class AskNodes:
             update["refused"] = True
             update["reason"] = result.reason
         elif result.verdict is OutputVerdict.retry and state.get("attempts", 0) >= 1:
-            trimmed = _drop_sentences(result.answer or answer, result.unsupported)
-            if trimmed and trimmed != (result.answer or answer).strip():
-                logger.info(
-                    "Dropped %d unsupported sentence(s) from the final answer",
-                    len(result.unsupported),
-                )
-                update["answer"] = trimmed
-                update["output_guard"] = OutputGuardResult(
-                    OutputVerdict.ok,
-                    answer=trimmed,
-                    detail="dropped sentences without source support",
-                )
-            else:
-                update["refused"] = True
-                update["reason"] = result.reason or GuardrailReason.ungrounded
+            # One corrective attempt is the budget; never ship a guessed answer.
+            update["refused"] = True
+            update["reason"] = result.reason or GuardrailReason.ungrounded
         return update
 
     async def refuse(self, state: AskState) -> AskState:

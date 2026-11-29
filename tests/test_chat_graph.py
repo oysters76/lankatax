@@ -40,11 +40,6 @@ SUPPORTED_SENTENCE = (
     "employee who is liable to income tax [1]."
 )
 
-UNSUPPORTED_SENTENCE = (
-    "Employers must maintain PAYE Pay Sheets for each employee and record non-cash benefits "
-    "before applying the tax tables [1]."
-)
-
 
 def _result(
     score: float = 0.8, content: str = "PAYE is withheld by employers every month."
@@ -260,10 +255,13 @@ async def test_condense_uses_history_when_present():
     assert queries == ["How is PAYE withheld for company directors?"]
 
 
-async def test_strict_retry_names_the_rejected_sentence():
+async def test_uncited_sentence_is_retried_and_can_be_fixed():
     drafts = [
         AnswerDraft(
-            answer=f"{SUPPORTED_SENTENCE} {UNSUPPORTED_SENTENCE}",
+            answer=(
+                "Every employer deducts income tax from the gross remuneration [1]. "
+                "Employers must also maintain PAYE Pay Sheets."
+            )
         ),
         AnswerDraft(answer=SUPPORTED_SENTENCE),
     ]
@@ -293,24 +291,28 @@ async def test_strict_retry_names_the_rejected_sentence():
         for call in fake.calls
         if isinstance(call, list)
     ]
-    retry_prompts = [prompt for prompt in prompts if "Pay Sheets" in prompt]
+    retry_prompts = [prompt for prompt in prompts if "maintain PAYE Pay Sheets" in prompt]
     assert retry_prompts, "the strict retry must quote the rejected sentence"
-    assert "do not support" in retry_prompts[0]
 
 
-async def test_unrepaired_sentence_is_dropped_from_the_final_answer():
-    draft = AnswerDraft(
-        answer=f"{SUPPORTED_SENTENCE} {UNSUPPORTED_SENTENCE}",
-    )
+async def test_strict_retry_names_the_claims_the_guard_rejected():
+    drafts = [
+        AnswerDraft(answer="Employers must keep PAYE Pay Sheets [1]."),
+        AnswerDraft(answer=SUPPORTED_SENTENCE),
+    ]
+    groundings = [
+        GroundingCheck(grounded=False, unsupported_claims=["Pay Sheets are required"]),
+        GroundingCheck(grounded=True),
+    ]
 
     async def search(query: str) -> SearchOutcome:
         return _outcome([_result(content=PAYE_SOURCE)])
 
-    graph, _ = _graph(
+    graph, fake = _graph(
         {
             GuardClassification: GuardClassification(allowed=True),
-            AnswerDraft: [draft, draft],
-            GroundingCheck: GroundingCheck(grounded=True),
+            AnswerDraft: drafts,
+            GroundingCheck: groundings,
         },
         search,
     )
@@ -320,13 +322,21 @@ async def test_unrepaired_sentence_is_dropped_from_the_final_answer():
     )
 
     assert state["refused"] is False
-    assert state["answer"] == SUPPORTED_SENTENCE
-    assert "Pay Sheets" not in state["answer"]
-    assert state["output_guard"].verdict is OutputVerdict.ok
+    prompts = [
+        " ".join(str(getattr(message, "content", "")) for message in call)
+        for call in fake.calls
+        if isinstance(call, list)
+    ]
+    assert any("Pay Sheets are required" in prompt for prompt in prompts)
 
 
-async def test_answer_with_only_unsupported_sentences_is_refused():
-    draft = AnswerDraft(answer=UNSUPPORTED_SENTENCE)
+async def test_second_uncited_answer_is_refused():
+    draft = AnswerDraft(
+        answer=(
+            "Every employer deducts income tax from the gross remuneration [1]. "
+            "Employers must also maintain PAYE Pay Sheets."
+        )
+    )
 
     async def search(query: str) -> SearchOutcome:
         return _outcome([_result(content=PAYE_SOURCE)])
@@ -346,34 +356,6 @@ async def test_answer_with_only_unsupported_sentences_is_refused():
 
     assert state["refused"] is True
     assert state["reason"] is GuardrailReason.ungrounded
-
-
-async def test_miscited_sentence_is_recited_on_retry():
-    other = "Pay period is a month, week or such other period."
-    drafts = [
-        AnswerDraft(answer=SUPPORTED_SENTENCE),
-        AnswerDraft(answer=SUPPORTED_SENTENCE.replace("[1]", "[2]")),
-    ]
-
-    async def search(query: str) -> SearchOutcome:
-        return _outcome([_result(content=other), _result(content=PAYE_SOURCE)])
-
-    graph, _ = _graph(
-        {
-            GuardClassification: GuardClassification(allowed=True),
-            AnswerDraft: drafts,
-            GroundingCheck: GroundingCheck(grounded=True),
-        },
-        search,
-    )
-
-    state = await graph.ainvoke(
-        {"question": "How is PAYE withheld by an employer?", "history": [], "attempts": 0}
-    )
-
-    assert state["refused"] is False
-    assert state["attempts"] == 1
-    assert state["answer"] == SUPPORTED_SENTENCE.replace("[1]", "[2]")
 
 
 async def test_evidence_numbers_follow_retrieval_order():

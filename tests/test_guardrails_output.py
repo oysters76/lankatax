@@ -105,128 +105,62 @@ async def test_classifier_failure_accepts_the_answer():
     assert result.verdict is OutputVerdict.ok
 
 
-CIRCULAR = (
-    "Paragraph Contents Page\n"
-    "05 Responsibilities of Employer and PAYE Pay - Sheet (PAYE/T6) 05\n"
-    "Every employer is required to deduct income tax from the gross remuneration for every "
-    "pay period of every employee who is liable to income tax, at the time such remuneration "
-    "is paid or credited. The pay period is a month, week or such other period in respect of "
-    "which remuneration is calculated and paid by an employer to an employee, and "
-    "accordingly, the tax should be deducted and remitted monthly. "
-    "The Commissioner General of Inland Revenue specifies Tax Tables which are to be used in "
-    "making such tax deductions. At large, the employers apply one month pay period and "
-    "therefore, PAYE Tax Tables have been prepared on monthly basis. The total deducted "
-    "amount should be remitted to the department on or before 15th of the following month. "
-    "The value of non-cash benefits should be added to the remuneration for PAYE tax "
-    "calculations."
-)
-
-PAYE_ANSWER = (
-    "PAYE is withheld by an employer by deducting income tax from the gross remuneration of "
-    "each employee who is liable to income tax at the time that remuneration is paid or "
-    "credited [1]. This is done according to the PAYE tax tables specified by the "
-    "Commissioner General of Inland Revenue [1]. Employers typically apply a monthly pay "
-    "period for these deductions, and the total deducted amount must be remitted to the "
-    "department by the 15th of the following month [1]."
-)
-
-PAY_SHEET_CLAIM = (
-    "Additionally, employers are required to maintain PAYE Pay Sheets for each employee and "
-    "ensure that the full remuneration, including non-cash benefits, is recorded before "
-    "applying the tax tables [1]."
-)
-
-
-async def test_sentence_with_terms_absent_from_sources_triggers_a_retry():
+async def test_sentence_without_a_citation_triggers_a_retry():
     checker, _ = _checker(GroundingCheck(grounded=True))
 
     result = await checker.check(
         question="How is PAYE withheld by an employer?",
-        answer=f"{PAYE_ANSWER} {PAY_SHEET_CLAIM}",
+        answer=(
+            "Every employer deducts income tax from the gross remuneration [1]. "
+            "Employers are also required to maintain PAYE Pay Sheets."
+        ),
         context="[1] circular",
         citation_count=1,
-        sources=[CIRCULAR],
     )
 
     assert result.verdict is OutputVerdict.retry
     assert result.reason is GuardrailReason.ungrounded
-    assert len(result.unsupported) == 1
-    assert "Pay Sheets" in result.unsupported[0]
+    assert result.unsupported == ("Employers are also required to maintain PAYE Pay Sheets.",)
 
 
-async def test_sentences_supported_by_the_cited_chunks_pass():
+async def test_every_cited_sentence_passes_the_structural_check():
     checker, _ = _checker(GroundingCheck(grounded=True))
 
     result = await checker.check(
-        question="How is PAYE withheld by an employer?",
-        answer=PAYE_ANSWER,
-        context="[1] circular",
-        citation_count=1,
-        sources=[CIRCULAR],
+        question="What is the standard VAT rate?",
+        answer="The standard rate is 15% until 31.12.2023 [1]. It is 18% from 01.01.2024 [2].",
+        context="[1] rate table [2] rate table",
+        citation_count=2,
     )
 
     assert result.verdict is OutputVerdict.ok
     assert result.unsupported == ()
 
 
-async def test_short_sentences_are_not_judged_on_terms():
+async def test_short_unmarked_sentences_are_allowed():
     checker, _ = _checker(GroundingCheck(grounded=True))
 
     result = await checker.check(
         question="What is the VAT rate?",
-        answer="The rate is 18% [1].",
+        answer="See below. The rate is 18% [1].",
         context="[1] table",
         citation_count=1,
-        sources=["Pay period is a month, week or such other period."],
     )
 
     assert result.verdict is OutputVerdict.ok
 
 
-async def test_sentence_cited_to_the_wrong_chunk_triggers_a_retry():
-    checker, _ = _checker(GroundingCheck(grounded=True))
-    other = "Pay period is a month, week or such other period."
-
-    result = await checker.check(
-        question="How is PAYE withheld by an employer?",
-        answer=PAYE_ANSWER,
-        context="[1] circular [2] other",
-        citation_count=2,
-        sources=[CIRCULAR, other],
-    )
-
-    assert result.verdict is OutputVerdict.ok
-
-    result = await checker.check(
-        question="How is PAYE withheld by an employer?",
-        answer=PAYE_ANSWER.replace("[1]", "[2]"),
-        context="[1] circular [2] other",
-        citation_count=2,
-        sources=[CIRCULAR, other],
-    )
-
-    assert result.verdict is OutputVerdict.retry
-    assert len(result.unsupported) == 3
-
-
-async def test_unsupported_clause_is_not_hidden_behind_a_supported_one():
-    checker, _ = _checker(GroundingCheck(grounded=True))
-    answer = (
-        "Employers are required to remit the total deducted amount to the department by "
-        "the 15th of the following month and maintain PAYE Pay Sheets for records [1]."
+async def test_guard_model_decides_semantic_grounding():
+    checker, _ = _checker(
+        GroundingCheck(grounded=False, unsupported_claims=["Pay Sheets are required"])
     )
 
     result = await checker.check(
-        question="How is PAYE withheld by an employer?",
-        answer=answer,
-        context="[1] circular",
+        question="How is PAYE withheld?",
+        answer="Employers must keep PAYE Pay Sheets [1].",
+        context="[1] circular contents page",
         citation_count=1,
-        sources=[CIRCULAR],
     )
 
-    expected = (
-        "Employers are required to remit the total deducted amount to the department by "
-        "the 15th of the following month and maintain PAYE Pay Sheets for records"
-    )
     assert result.verdict is OutputVerdict.retry
-    assert result.unsupported == (expected,)
+    assert result.unsupported == ("Pay Sheets are required",)
