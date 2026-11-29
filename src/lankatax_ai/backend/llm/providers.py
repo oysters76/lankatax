@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 from langchain_core.language_models import BaseChatModel
 
 from lankatax_ai.backend.config import settings
@@ -20,6 +22,7 @@ def build_llm(
     *,
     model: str | None = None,
     max_tokens: int | None = None,
+    temperature: float | None = None,
 ) -> BaseChatModel:
     """Build a chat model for one provider.
 
@@ -33,15 +36,18 @@ def build_llm(
             model=model or DEFAULT_MODELS[LlmProvider.gemini],
             google_api_key=settings.google_api_key.get_secret_value(),
             max_output_tokens=max_tokens,
+            temperature=temperature,
         )
 
     if provider is LlmProvider.groq:
         from langchain_groq import ChatGroq
 
+        extra: dict[str, Any] = {} if temperature is None else {"temperature": temperature}
         return ChatGroq(
             model=model or DEFAULT_MODELS[LlmProvider.groq],
             api_key=settings.groq_api_key,
             max_tokens=max_tokens,
+            **extra,
         )
 
     if provider is LlmProvider.deepseek:
@@ -54,6 +60,7 @@ def build_llm(
             api_key=settings.deepseek_api_key,
             base_url=DEEPSEEK_BASE_URL,
             max_tokens=max_tokens,
+            temperature=temperature,
         )
 
     if provider is LlmProvider.openai:
@@ -63,6 +70,7 @@ def build_llm(
             model=model or DEFAULT_MODELS[LlmProvider.openai],
             api_key=settings.openai_api_key,
             max_tokens=max_tokens,
+            temperature=temperature,
         )
 
     raise ValueError(f"Unsupported LLM provider: {provider!r}")

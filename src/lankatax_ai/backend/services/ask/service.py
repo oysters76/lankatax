@@ -94,6 +94,7 @@ async def ask(request: AskRequest, *, deps: AskDeps) -> AskOutcome:
     reason = state.get("reason")
     evidence = state.get("evidence")
     retrieved = tuple(evidence.chunks) if isinstance(evidence, Evidence) else ()
+    guard = state.get("output_guard")
     markers = _cited_numbers(state)
     citations = () if refused else _resolve_citations(markers, retrieved)
     if not refused:
@@ -121,6 +122,12 @@ async def ask(request: AskRequest, *, deps: AskDeps) -> AskOutcome:
                 ],
                 "markers": markers,
                 "citations": [citation.chunk_id for citation in citations],
+                "guard": {
+                    "verdict": str(getattr(guard, "verdict", "")),
+                    "reason": str(getattr(guard, "reason", "") or ""),
+                    "unsupported": list(getattr(guard, "unsupported", ()) or ()),
+                    "draft": (getattr(guard, "answer", "") or "")[:400],
+                },
                 "refused": refused,
                 "reason": str(reason) if refused else None,
                 "attempts": state.get("attempts", 0),
