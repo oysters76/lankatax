@@ -11,6 +11,7 @@ from lankatax_ai.backend.chat import AnswerDraft
 from lankatax_ai.backend.config import settings
 from lankatax_ai.backend.guardrails import GuardrailReason, RateLimiter
 from lankatax_ai.backend.memory import InMemoryConversationStore, Turn
+from lankatax_ai.backend.rag.evidence import Evidence
 from lankatax_ai.backend.rag.types import RetrievalResult
 from lankatax_ai.backend.services.ask import AskDeps, AskOptions, AskRequest, ask
 from lankatax_ai.backend.services.errors import (
@@ -77,7 +78,7 @@ def _answer_state(**overrides: Any) -> dict[str, Any]:
         "refused": False,
         "reason": None,
         "draft": AnswerDraft(answer="Employers withhold it monthly [1].", citation_numbers=[1]),
-        "retrieved": [_result()],
+        "evidence": Evidence((_result(),)),
         "timings": {"answer": 4, "retrieve": 7},
         "usage": {"llm_calls": 3},
     }
@@ -113,7 +114,7 @@ async def test_refusal_is_not_persisted():
             refused=True,
             reason=GuardrailReason.off_topic,
             draft=None,
-            retrieved=[],
+            evidence=Evidence(),
         )
     )
     store = InMemoryConversationStore()
@@ -227,7 +228,7 @@ async def test_citations_come_from_the_answer_text_not_the_draft_declaration():
                 answer="Employers withhold it monthly [1].",
                 citation_numbers=[1, 2],
             ),
-            retrieved=[first, second],
+            evidence=Evidence((first, second)),
         )
     )
 

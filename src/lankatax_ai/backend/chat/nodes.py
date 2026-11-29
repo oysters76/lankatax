@@ -29,6 +29,7 @@ from lankatax_ai.backend.guardrails.types import (
     OutputVerdict,
 )
 from lankatax_ai.backend.memory.types import Turn
+from lankatax_ai.backend.rag.evidence import Evidence
 from lankatax_ai.backend.rag.prompts import get_prompt
 
 __all__ = ["AskNodes"]
@@ -161,27 +162,25 @@ class AskNodes:
     async def retrieve(self, state: AskState) -> AskState:
         started = time.perf_counter()
         outcome = await self._search(state.get("standalone_query") or state["question"])
+        # Retrieval order is citation order: block [1] is results[0], always.
         return {
-            # [n] refers to block n of the context, so keep exactly those chunks.
-            "retrieved": list(outcome.context_results or outcome.results),
-            "context": outcome.context or "",
+            "evidence": Evidence(tuple(outcome.results)),
             "timings": _timings(state, "retrieve", started),
         }
 
     async def assess_context(self, state: AskState) -> AskState:
         started = time.perf_counter()
-        retrieved = state.get("retrieved") or []
-        context = (state.get("context") or "").strip()
+        evidence = state.get("evidence")
         timings = _timings(state, "assess_context", started)
 
-        if not retrieved or not context:
+        if not evidence or not evidence.text.strip():
             return {
                 "refused": True,
                 "reason": GuardrailReason.insufficient_context,
                 "timings": timings,
             }
 
-        if max(result.score for result in retrieved) < self._min_score:
+        if evidence.best_score < self._min_score:
             return {
                 "refused": True,
                 "reason": GuardrailReason.insufficient_context,
@@ -202,9 +201,10 @@ class AskNodes:
         if strict:
             question = f"{question}{_strict_suffix(state)}"
 
+        evidence = state.get("evidence") or Evidence()
         messages = self._answer_prompt.format_messages(
             question=question,
-            context=state.get("context") or "",
+            context=evidence.text,
             history=_history_text(state.get("history") or []),
         )
         raw = await self._answer_llm.ainvoke(messages)
@@ -235,13 +235,13 @@ class AskNodes:
                 "timings": timings,
             }
 
-        retrieved = state.get("retrieved") or []
+        evidence = state.get("evidence") or Evidence()
         result = await self._output_checker.check(
             question=state.get("question") or "",
             answer=answer,
-            context=state.get("context") or "",
-            citation_count=len(retrieved),
-            sources=[item.content for item in retrieved],
+            context=evidence.text,
+            citation_count=len(evidence.chunks),
+            sources=[chunk.content for chunk in evidence.chunks],
         )
         update: AskState = {
             "output_guard": result,

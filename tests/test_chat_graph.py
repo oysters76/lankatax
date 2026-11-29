@@ -60,17 +60,11 @@ def _result(
     )
 
 
-def _outcome(
-    results: list[RetrievalResult],
-    context: str,
-    context_results: tuple[RetrievalResult, ...] | None = None,
-) -> SearchOutcome:
+def _outcome(results: list[RetrievalResult]) -> SearchOutcome:
     return SearchOutcome(
         processed_query=PreprocessedQuery(original="q", expanded="q", query_type=QueryType.factual),
         results=results,
         timings=SearchTiming(),
-        context=context,
-        context_results=tuple(results) if context_results is None else context_results,
     )
 
 
@@ -101,7 +95,7 @@ async def test_happy_path_returns_a_grounded_answer():
 
     async def search(query: str) -> SearchOutcome:
         queries.append(query)
-        return _outcome([_result()], "[1] PAYE is withheld by employers every month.")
+        return _outcome([_result()])
 
     graph, _ = _graph(
         {
@@ -117,7 +111,7 @@ async def test_happy_path_returns_a_grounded_answer():
     assert state["refused"] is False
     assert state["answer"] == "PAYE is withheld monthly [1]."
     assert state["output_guard"].verdict is OutputVerdict.ok
-    assert len(state["retrieved"]) == 1
+    assert len(state["evidence"].chunks) == 1
     assert queries == ["How is PAYE withheld?"]
     assert state["timings"]["retrieve"] >= 0
 
@@ -128,7 +122,7 @@ async def test_input_refusal_skips_retrieval():
     async def search(query: str) -> SearchOutcome:
         nonlocal called
         called = True
-        return _outcome([], "")
+        return _outcome([])
 
     graph, _ = _graph(
         {
@@ -149,7 +143,7 @@ async def test_input_refusal_skips_retrieval():
 
 async def test_no_results_refuses_with_insufficient_context():
     async def search(query: str) -> SearchOutcome:
-        return _outcome([], "")
+        return _outcome([])
 
     graph, _ = _graph(
         {GuardClassification: GuardClassification(allowed=True)},
@@ -166,7 +160,7 @@ async def test_no_results_refuses_with_insufficient_context():
 
 async def test_low_similarity_is_refused():
     async def search(query: str) -> SearchOutcome:
-        return _outcome([_result(score=0.05)], "[1] unrelated text")
+        return _outcome([_result(score=0.05)])
 
     graph, _ = _graph(
         {GuardClassification: GuardClassification(allowed=True)},
@@ -191,7 +185,7 @@ async def test_ungrounded_answer_is_retried_once_then_accepted():
     ]
 
     async def search(query: str) -> SearchOutcome:
-        return _outcome([_result()], "[1] PAYE is withheld by employers every month.")
+        return _outcome([_result()])
 
     graph, _ = _graph(
         {
@@ -211,7 +205,7 @@ async def test_ungrounded_answer_is_retried_once_then_accepted():
 
 async def test_second_ungrounded_answer_is_refused():
     async def search(query: str) -> SearchOutcome:
-        return _outcome([_result()], "[1] PAYE is withheld by employers every month.")
+        return _outcome([_result()])
 
     graph, _ = _graph(
         {
@@ -241,7 +235,7 @@ async def test_condense_uses_history_when_present():
 
     async def search(query: str) -> SearchOutcome:
         queries.append(query)
-        return _outcome([_result()], "[1] PAYE is withheld by employers every month.")
+        return _outcome([_result()])
 
     graph, _ = _graph(
         {
@@ -276,7 +270,7 @@ async def test_strict_retry_names_the_rejected_sentence():
     ]
 
     async def search(query: str) -> SearchOutcome:
-        return _outcome([_result(content=PAYE_SOURCE)], "[1] PAYE circular")
+        return _outcome([_result(content=PAYE_SOURCE)])
 
     graph, fake = _graph(
         {
@@ -312,7 +306,7 @@ async def test_unrepaired_sentence_is_dropped_from_the_final_answer():
     )
 
     async def search(query: str) -> SearchOutcome:
-        return _outcome([_result(content=PAYE_SOURCE)], "[1] PAYE circular")
+        return _outcome([_result(content=PAYE_SOURCE)])
 
     graph, _ = _graph(
         {
@@ -337,7 +331,7 @@ async def test_answer_with_only_unsupported_sentences_is_refused():
     draft = AnswerDraft(answer=UNSUPPORTED_SENTENCE, citation_numbers=[1])
 
     async def search(query: str) -> SearchOutcome:
-        return _outcome([_result(content=PAYE_SOURCE)], "[1] PAYE circular")
+        return _outcome([_result(content=PAYE_SOURCE)])
 
     graph, _ = _graph(
         {
@@ -364,10 +358,7 @@ async def test_miscited_sentence_is_recited_on_retry():
     ]
 
     async def search(query: str) -> SearchOutcome:
-        return _outcome(
-            [_result(content=other), _result(content=PAYE_SOURCE)],
-            "[1] other [2] PAYE circular",
-        )
+        return _outcome([_result(content=other), _result(content=PAYE_SOURCE)])
 
     graph, _ = _graph(
         {
@@ -387,17 +378,12 @@ async def test_miscited_sentence_is_recited_on_retry():
     assert state["answer"] == SUPPORTED_SENTENCE.replace("[1]", "[2]")
 
 
-async def test_citations_resolve_against_the_numbered_context_blocks():
-    shown = _result(content=PAYE_SOURCE)
-    dropped_by_budget = _result(content="unrelated text")
+async def test_evidence_numbers_follow_retrieval_order():
+    first = _result(content=PAYE_SOURCE)
+    second = _result(content="Unrelated text about stamp duty.")
 
     async def search(query: str) -> SearchOutcome:
-        # Only the first chunk fitted in the context, so it is block [1].
-        return _outcome(
-            [dropped_by_budget, shown],
-            "[1] [Source: PAYE guide]",
-            context_results=(shown,),
-        )
+        return _outcome([first, second])
 
     graph, _ = _graph(
         {
@@ -412,5 +398,9 @@ async def test_citations_resolve_against_the_numbered_context_blocks():
         {"question": "How is PAYE withheld by an employer?", "history": [], "attempts": 0}
     )
 
-    assert state["refused"] is False
-    assert [result.chunk_id for result in state["retrieved"]] == [shown.chunk_id]
+    assert [chunk.chunk_id for chunk in state["evidence"].chunks] == [
+        first.chunk_id,
+        second.chunk_id,
+    ]
+    assert state["evidence"].text.startswith("[1] [Source:")
+    assert state["evidence"].chunk(2).chunk_id == second.chunk_id

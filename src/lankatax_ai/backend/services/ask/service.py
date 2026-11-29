@@ -12,6 +12,7 @@ import re
 
 from lankatax_ai.backend.config import settings
 from lankatax_ai.backend.memory.types import Turn
+from lankatax_ai.backend.rag.evidence import Evidence
 from lankatax_ai.backend.rag.types import RetrievalResult
 from lankatax_ai.backend.services.ask.metrics import record_ask
 from lankatax_ai.backend.services.ask.types import (
@@ -90,7 +91,8 @@ async def ask(request: AskRequest, *, deps: AskDeps) -> AskOutcome:
     refused = bool(state.get("refused"))
     answer = str(state.get("answer") or "")
     reason = state.get("reason")
-    retrieved = tuple(state.get("retrieved") or ())
+    evidence = state.get("evidence")
+    retrieved = tuple(evidence.chunks) if isinstance(evidence, Evidence) else ()
     citations = () if refused else _resolve_citations(state, retrieved)
 
     outcome = AskOutcome(

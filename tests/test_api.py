@@ -36,6 +36,7 @@ from lankatax_ai.backend.guardrails import (
 )
 from lankatax_ai.backend.ingestion.types import EmbeddingPolicy, IngestionStatus
 from lankatax_ai.backend.memory import InMemoryConversationStore, Turn
+from lankatax_ai.backend.rag.evidence import Evidence
 from lankatax_ai.backend.rag.types import RetrievalResult
 from lankatax_ai.backend.services.ask import AskDeps
 from lankatax_ai.backend.services.cache import CacheDeps
@@ -189,7 +190,7 @@ def _ask_state(**overrides: Any) -> dict[str, Any]:
         "refused": False,
         "reason": None,
         "draft": AnswerDraft(answer="Employers withhold it monthly [1].", citation_numbers=[1]),
-        "retrieved": [_result()],
+        "evidence": Evidence((_result(),)),
         "timings": {"answer": 3},
         "usage": {"llm_calls": 2},
     }
@@ -570,7 +571,7 @@ def test_ask_refusal_is_a_200_with_a_reason() -> None:
             refused=True,
             reason=GuardrailReason.off_topic,
             draft=None,
-            retrieved=[],
+            evidence=Evidence(),
         )
     )
     harness = _harness(ask_graph=graph)
