@@ -181,3 +181,29 @@ async def test_short_sentences_are_not_judged_on_terms():
     )
 
     assert result.verdict is OutputVerdict.ok
+
+
+async def test_sentence_cited_to_the_wrong_chunk_triggers_a_retry():
+    checker, _ = _checker(GroundingCheck(grounded=True))
+    other = "Pay period is a month, week or such other period."
+
+    result = await checker.check(
+        question="How is PAYE withheld by an employer?",
+        answer=PAYE_ANSWER,
+        context="[1] circular [2] other",
+        citation_count=2,
+        sources=[CIRCULAR, other],
+    )
+
+    assert result.verdict is OutputVerdict.ok
+
+    result = await checker.check(
+        question="How is PAYE withheld by an employer?",
+        answer=PAYE_ANSWER.replace("[1]", "[2]"),
+        context="[1] circular [2] other",
+        citation_count=2,
+        sources=[CIRCULAR, other],
+    )
+
+    assert result.verdict is OutputVerdict.retry
+    assert len(result.unsupported) == 3

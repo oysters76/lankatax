@@ -101,7 +101,7 @@ class OutputChecker:
                 GuardrailReason.ungrounded,
                 answer=sanitized,
                 unsupported=tuple(unsupported),
-                detail="sentences share too few terms with the retrieved sources",
+                detail="sentences are not supported by the chunks they cite",
             )
 
         if self._structured is None or self._prompt is None:
@@ -155,18 +155,20 @@ def _claim_terms(text: str) -> set[str]:
 def _sentences_without_source_terms(
     answer: str, sources: Sequence[str], question: str = ""
 ) -> list[str]:
-    """Sentences whose own words are largely absent from the retrieved chunks.
+    """Sentences whose own words are largely absent from the chunks they cite.
 
     Terms already used in the question are ignored: repeating the question is
-    not a claim. A sentence is flagged when fewer than ``_MIN_SOURCE_COVERAGE``
-    of its remaining content words appear in any retrieved chunk, which catches
+    not a claim. A sentence is judged against the chunks it actually cites, so a
+    statement that is true on some other page still fails until it is re-cited to
+    that page. A sentence is flagged when fewer than ``_MIN_SOURCE_COVERAGE`` of
+    its remaining content words appear in the cited chunks, which catches
     statements that only share generic words ("employer", "required") with the
     sources while inventing the substance (for example, inferring an obligation
     from a table-of-contents heading).
     """
     if not sources:
         return []
-    source_terms = set().union(*(_terms(source) for source in sources))
+    all_terms = set().union(*(_terms(source) for source in sources))
     question_terms = _terms(question)
     unsupported: list[str] = []
     for sentence in split_sentences(answer):
@@ -174,7 +176,12 @@ def _sentences_without_source_terms(
         claimed = _claim_terms(cleaned) - question_terms
         if len(claimed) < _MIN_CLAIM_TERMS:
             continue
-        supported = len(claimed & source_terms) / len(claimed)
-        if supported < _MIN_SOURCE_COVERAGE:
+        cited = [
+            sources[number - 1]
+            for number in (int(match) for match in CITATION_RE.findall(sentence))
+            if 1 <= number <= len(sources)
+        ]
+        pool = set().union(*(_terms(source) for source in cited)) if cited else all_terms
+        if len(claimed & pool) / len(claimed) < _MIN_SOURCE_COVERAGE:
             unsupported.append(cleaned)
     return unsupported

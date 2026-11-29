@@ -349,3 +349,34 @@ async def test_answer_with_only_unsupported_sentences_is_refused():
 
     assert state["refused"] is True
     assert state["reason"] is GuardrailReason.ungrounded
+
+
+async def test_miscited_sentence_is_recited_on_retry():
+    other = "Pay period is a month, week or such other period."
+    drafts = [
+        AnswerDraft(answer=SUPPORTED_SENTENCE, citation_numbers=[1]),
+        AnswerDraft(answer=SUPPORTED_SENTENCE.replace("[1]", "[2]"), citation_numbers=[2]),
+    ]
+
+    async def search(query: str) -> SearchOutcome:
+        return _outcome(
+            [_result(content=other), _result(content=PAYE_SOURCE)],
+            "[1] other [2] PAYE circular",
+        )
+
+    graph, _ = _graph(
+        {
+            GuardClassification: GuardClassification(allowed=True),
+            AnswerDraft: drafts,
+            GroundingCheck: GroundingCheck(grounded=True),
+        },
+        search,
+    )
+
+    state = await graph.ainvoke(
+        {"question": "How is PAYE withheld by an employer?", "history": [], "attempts": 0}
+    )
+
+    assert state["refused"] is False
+    assert state["attempts"] == 1
+    assert state["answer"] == SUPPORTED_SENTENCE.replace("[1]", "[2]")
