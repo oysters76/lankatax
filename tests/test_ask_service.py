@@ -77,7 +77,7 @@ def _answer_state(**overrides: Any) -> dict[str, Any]:
         "answer": "Employers withhold it monthly [1].",
         "refused": False,
         "reason": None,
-        "draft": AnswerDraft(answer="Employers withhold it monthly [1].", citation_numbers=[1]),
+        "draft": AnswerDraft(answer="Employers withhold it monthly [1]."),
         "evidence": Evidence((_result(),)),
         "timings": {"answer": 4, "retrieve": 7},
         "usage": {"llm_calls": 3},
@@ -185,7 +185,7 @@ async def test_unknown_citation_numbers_are_dropped():
     graph = _FakeGraph(
         _answer_state(
             answer="PAYE is 18% [3].",
-            draft=AnswerDraft(answer="PAYE is 18% [3].", citation_numbers=[3]),
+            draft=AnswerDraft(answer="PAYE is 18% [3]."),
         )
     )
     deps = _deps(graph)
@@ -196,13 +196,10 @@ async def test_unknown_citation_numbers_are_dropped():
 
 
 async def test_options_are_validated():
-    assert AskOptions().dedup_threshold == 0.9
     with pytest.raises(ValidationError, match="Top-k"):
         AskOptions(top_k=0)
     with pytest.raises(ValidationError, match="min_score"):
         AskOptions(min_score=2.0)
-    with pytest.raises(ValidationError, match="dedup_threshold"):
-        AskOptions(dedup_threshold=1.1)
 
 
 async def test_busy_slot_rejects_before_running_the_graph():
@@ -226,7 +223,6 @@ async def test_citations_come_from_the_answer_text_not_the_draft_declaration():
             answer="Employers withhold it monthly [1].",
             draft=AnswerDraft(
                 answer="Employers withhold it monthly [1].",
-                citation_numbers=[1, 2],
             ),
             evidence=Evidence((first, second)),
         )

@@ -189,7 +189,7 @@ def _ask_state(**overrides: Any) -> dict[str, Any]:
         "answer": "Employers withhold it monthly [1].",
         "refused": False,
         "reason": None,
-        "draft": AnswerDraft(answer="Employers withhold it monthly [1].", citation_numbers=[1]),
+        "draft": AnswerDraft(answer="Employers withhold it monthly [1]."),
         "evidence": Evidence((_result(),)),
         "timings": {"answer": 3},
         "usage": {"llm_calls": 2},

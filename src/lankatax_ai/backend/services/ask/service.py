@@ -169,9 +169,9 @@ def _metadata_url(metadata: dict[str, object]) -> str | None:
 def _cited_numbers(state: dict[str, object]) -> list[int]:
     """Citation markers in the final answer text, in order of first use.
 
-    The draft's declared ``citation_numbers`` are deliberately ignored: the
-    output guard may drop unsupported sentences, so a number the model declared
-    can be absent from (or no longer used in) the text that is actually returned.
+    The answer text is the only source of truth: the output guard may retry or
+    reject a draft, so any numbers the model declared separately could describe
+    an answer that was never returned.
     """
     answer = str(state.get("answer") or "")
     numbers: list[int] = []

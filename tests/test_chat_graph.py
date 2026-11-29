@@ -100,7 +100,7 @@ async def test_happy_path_returns_a_grounded_answer():
     graph, _ = _graph(
         {
             GuardClassification: GuardClassification(allowed=True),
-            AnswerDraft: AnswerDraft(answer="PAYE is withheld monthly [1].", citation_numbers=[1]),
+            AnswerDraft: AnswerDraft(answer="PAYE is withheld monthly [1]."),
             GroundingCheck: GroundingCheck(grounded=True),
         },
         search,
@@ -176,8 +176,8 @@ async def test_low_similarity_is_refused():
 
 async def test_ungrounded_answer_is_retried_once_then_accepted():
     drafts = [
-        AnswerDraft(answer="PAYE is 50% [1].", citation_numbers=[1]),
-        AnswerDraft(answer="PAYE is withheld monthly [1].", citation_numbers=[1]),
+        AnswerDraft(answer="PAYE is 50% [1]."),
+        AnswerDraft(answer="PAYE is withheld monthly [1]."),
     ]
     groundings = [
         GroundingCheck(grounded=False, unsupported_claims=["PAYE is 50%"]),
@@ -211,8 +211,8 @@ async def test_second_ungrounded_answer_is_refused():
         {
             GuardClassification: GuardClassification(allowed=True),
             AnswerDraft: [
-                AnswerDraft(answer="PAYE is 50% [1].", citation_numbers=[1]),
-                AnswerDraft(answer="PAYE is 50% [1].", citation_numbers=[1]),
+                AnswerDraft(answer="PAYE is 50% [1]."),
+                AnswerDraft(answer="PAYE is 50% [1]."),
             ],
             GroundingCheck: [
                 GroundingCheck(grounded=False),
@@ -243,7 +243,7 @@ async def test_condense_uses_history_when_present():
             CondensedQuestion: CondensedQuestion(
                 question="How is PAYE withheld for company directors?"
             ),
-            AnswerDraft: AnswerDraft(answer="Monthly [1].", citation_numbers=[1]),
+            AnswerDraft: AnswerDraft(answer="Monthly [1]."),
             GroundingCheck: GroundingCheck(grounded=True),
         },
         search,
@@ -264,9 +264,8 @@ async def test_strict_retry_names_the_rejected_sentence():
     drafts = [
         AnswerDraft(
             answer=f"{SUPPORTED_SENTENCE} {UNSUPPORTED_SENTENCE}",
-            citation_numbers=[1],
         ),
-        AnswerDraft(answer=SUPPORTED_SENTENCE, citation_numbers=[1]),
+        AnswerDraft(answer=SUPPORTED_SENTENCE),
     ]
 
     async def search(query: str) -> SearchOutcome:
@@ -302,7 +301,6 @@ async def test_strict_retry_names_the_rejected_sentence():
 async def test_unrepaired_sentence_is_dropped_from_the_final_answer():
     draft = AnswerDraft(
         answer=f"{SUPPORTED_SENTENCE} {UNSUPPORTED_SENTENCE}",
-        citation_numbers=[1],
     )
 
     async def search(query: str) -> SearchOutcome:
@@ -328,7 +326,7 @@ async def test_unrepaired_sentence_is_dropped_from_the_final_answer():
 
 
 async def test_answer_with_only_unsupported_sentences_is_refused():
-    draft = AnswerDraft(answer=UNSUPPORTED_SENTENCE, citation_numbers=[1])
+    draft = AnswerDraft(answer=UNSUPPORTED_SENTENCE)
 
     async def search(query: str) -> SearchOutcome:
         return _outcome([_result(content=PAYE_SOURCE)])
@@ -353,8 +351,8 @@ async def test_answer_with_only_unsupported_sentences_is_refused():
 async def test_miscited_sentence_is_recited_on_retry():
     other = "Pay period is a month, week or such other period."
     drafts = [
-        AnswerDraft(answer=SUPPORTED_SENTENCE, citation_numbers=[1]),
-        AnswerDraft(answer=SUPPORTED_SENTENCE.replace("[1]", "[2]"), citation_numbers=[2]),
+        AnswerDraft(answer=SUPPORTED_SENTENCE),
+        AnswerDraft(answer=SUPPORTED_SENTENCE.replace("[1]", "[2]")),
     ]
 
     async def search(query: str) -> SearchOutcome:
@@ -388,7 +386,7 @@ async def test_evidence_numbers_follow_retrieval_order():
     graph, _ = _graph(
         {
             GuardClassification: GuardClassification(allowed=True),
-            AnswerDraft: AnswerDraft(answer=SUPPORTED_SENTENCE, citation_numbers=[1]),
+            AnswerDraft: AnswerDraft(answer=SUPPORTED_SENTENCE),
             GroundingCheck: GroundingCheck(grounded=True),
         },
         search,

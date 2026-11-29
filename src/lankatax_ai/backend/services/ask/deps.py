@@ -114,8 +114,8 @@ def _build_graph(options: AskOptions, search_deps: SearchDeps) -> AnswerGraph:
 
 
 def _search_options(options: AskOptions) -> SearchOptions:
-    # The ask graph renders its own numbered evidence, so it needs neither the
-    # builder's context, reranking, nor the semantic cache (stale chunk ids).
+    # The ask graph renders its own numbered evidence from these results, so it
+    # needs neither the builder's context nor the semantic cache (stale ids).
     return SearchOptions(
         source=SearchSource.api,
         top_k=options.top_k,

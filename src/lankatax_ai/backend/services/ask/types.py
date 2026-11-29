@@ -18,7 +18,7 @@ from lankatax_ai.backend.rag.types import RetrievalResult
 from lankatax_ai.backend.services.ask import limits
 from lankatax_ai.backend.services.errors import ValidationError
 from lankatax_ai.backend.services.utils import require_range
-from lankatax_ai.backend.types import LlmProvider, SearchMode
+from lankatax_ai.backend.types import LlmProvider
 
 __all__ = [
     "AnswerGraph",
@@ -38,8 +38,6 @@ class AskOptions:
 
     provider: LlmProvider = dataclasses.field(default_factory=lambda: settings.ask_llm_provider)
     top_k: int = dataclasses.field(default_factory=lambda: settings.ask_top_k)
-    mode: SearchMode = SearchMode.hybrid
-    rerank: bool = True
     memory_turns: int = dataclasses.field(default_factory=lambda: settings.ask_memory_turns)
     guard_input: bool = dataclasses.field(default_factory=lambda: settings.ask_guard_input)
     guard_output: bool = dataclasses.field(default_factory=lambda: settings.ask_guard_output)
@@ -47,10 +45,6 @@ class AskOptions:
     answer_max_tokens: int = dataclasses.field(
         default_factory=lambda: settings.ask_answer_max_tokens
     )
-    context_token_budget: int = dataclasses.field(
-        default_factory=lambda: settings.ask_context_token_budget
-    )
-    dedup_threshold: float = dataclasses.field(default_factory=lambda: settings.ask_dedup_threshold)
 
     def __post_init__(self) -> None:
         require_range("Top-k", self.top_k, limits.MIN_TOP_K, limits.MAX_TOP_K)
@@ -59,10 +53,6 @@ class AskOptions:
             raise ValidationError("min_score must be between 0 and 1")
         if self.answer_max_tokens < 1:
             raise ValidationError("answer_max_tokens must be positive")
-        if self.context_token_budget < 1:
-            raise ValidationError("context_token_budget must be positive")
-        if not 0.0 <= self.dedup_threshold <= 1.0:
-            raise ValidationError("dedup_threshold must be between 0 and 1")
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
