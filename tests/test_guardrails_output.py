@@ -105,22 +105,19 @@ async def test_classifier_failure_accepts_the_answer():
     assert result.verdict is OutputVerdict.ok
 
 
-async def test_sentence_without_a_citation_triggers_a_retry():
+async def test_answer_without_any_citation_triggers_a_retry():
     checker, _ = _checker(GroundingCheck(grounded=True))
 
     result = await checker.check(
         question="How is PAYE withheld by an employer?",
-        answer=(
-            "Every employer deducts income tax from the gross remuneration [1]. "
-            "Employers are also required to maintain PAYE Pay Sheets."
-        ),
+        answer="Every employer deducts income tax from the gross remuneration.",
         context="[1] circular",
         citation_count=1,
     )
 
     assert result.verdict is OutputVerdict.retry
     assert result.reason is GuardrailReason.ungrounded
-    assert result.unsupported == ("Employers are also required to maintain PAYE Pay Sheets.",)
+    assert result.detail == "answer has no citations"
 
 
 async def test_every_cited_sentence_passes_the_structural_check():
@@ -137,12 +134,12 @@ async def test_every_cited_sentence_passes_the_structural_check():
     assert result.unsupported == ()
 
 
-async def test_short_unmarked_sentences_are_allowed():
+async def test_one_citation_covers_the_whole_answer():
     checker, _ = _checker(GroundingCheck(grounded=True))
 
     result = await checker.check(
         question="What is the VAT rate?",
-        answer="See below. The rate is 18% [1].",
+        answer="The rate is 18% from 01.01.2024, per the VAT Act No. 14 of 2002 [1].",
         context="[1] table",
         citation_count=1,
     )

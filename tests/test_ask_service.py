@@ -232,3 +232,22 @@ async def test_citations_come_from_the_answer_text_not_the_draft_declaration():
 
     assert len(outcome.citations) == 1
     assert outcome.citations[0].chunk_id == str(first.chunk_id)
+
+
+async def test_answer_markers_are_renumbered_to_match_the_citation_list():
+    first, second, third = _result(), _result(), _result()
+    graph = _FakeGraph(
+        _answer_state(
+            answer="First fact [1]. Second fact [3].",
+            draft=AnswerDraft(answer="First fact [1]. Second fact [3]."),
+            evidence=Evidence((first, second, third)),
+        )
+    )
+
+    outcome = await ask(AskRequest(question="Two facts?"), deps=_deps(graph))
+
+    assert outcome.answer == "First fact [1]. Second fact [2]."
+    assert [citation.chunk_id for citation in outcome.citations] == [
+        str(first.chunk_id),
+        str(third.chunk_id),
+    ]

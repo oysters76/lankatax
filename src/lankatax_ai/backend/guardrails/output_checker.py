@@ -8,7 +8,6 @@ falling back to a safe refusal.
 from __future__ import annotations
 
 import logging
-import re
 
 from langchain_core.language_models import BaseChatModel
 
@@ -26,15 +25,9 @@ from lankatax_ai.backend.guardrails.types import (
 )
 from lankatax_ai.backend.rag.prompts import get_prompt
 
-__all__ = ["OutputChecker", "split_sentences"]
+__all__ = ["OutputChecker"]
 
 logger = logging.getLogger(__name__)
-
-_SENTENCE_RE = re.compile(r"(?<=[.!?])\s+")
-_WORD_RE = re.compile(r"[A-Za-z][A-Za-z0-9'-]{2,}")
-
-#: A sentence this long has to carry a citation marker.
-_MIN_WORDS_FOR_CLAIM = 3
 
 
 class OutputChecker:
@@ -88,14 +81,14 @@ class OutputChecker:
                 detail=f"unknown citation numbers: {sorted(set(invalid))}",
             )
 
-        uncited = _uncited_sentences(sanitized)
-        if uncited:
+        if not CITATION_RE.search(sanitized):
+            # No citation at all means no evidence trail to check. Whether the
+            # cited blocks actually support the claims is the guard model's job.
             return OutputGuardResult(
                 OutputVerdict.retry,
                 GuardrailReason.ungrounded,
                 answer=sanitized,
-                unsupported=tuple(uncited),
-                detail="sentences without a citation marker",
+                detail="answer has no citations",
             )
 
         if self._structured is None or self._prompt is None:
@@ -123,25 +116,3 @@ class OutputChecker:
             )
 
         return OutputGuardResult(OutputVerdict.ok, answer=sanitized)
-
-
-def split_sentences(answer: str) -> list[str]:
-    """Split an answer into sentences, keeping the text otherwise intact."""
-    return [part for part in _SENTENCE_RE.split(answer) if part.strip()]
-
-
-def _uncited_sentences(answer: str) -> list[str]:
-    """Sentences that state something but cite nothing.
-
-    Semantic grounding is the guard model's job; this only enforces the
-    mechanical contract that a claim carries a ``[n]`` marker, so an uncited
-    sentence can never reach the caller.
-    """
-    uncited: list[str] = []
-    for sentence in split_sentences(answer):
-        if CITATION_RE.search(sentence):
-            continue
-        words = _WORD_RE.findall(CITATION_RE.sub("", sentence))
-        if len(words) >= _MIN_WORDS_FOR_CLAIM:
-            uncited.append(" ".join(sentence.split()))
-    return uncited

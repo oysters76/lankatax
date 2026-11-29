@@ -7,6 +7,7 @@ module owns only the flow and the transport-neutral outcome.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import re
 
@@ -93,7 +94,41 @@ async def ask(request: AskRequest, *, deps: AskDeps) -> AskOutcome:
     reason = state.get("reason")
     evidence = state.get("evidence")
     retrieved = tuple(evidence.chunks) if isinstance(evidence, Evidence) else ()
-    citations = () if refused else _resolve_citations(state, retrieved)
+    markers = _cited_numbers(state)
+    citations = () if refused else _resolve_citations(markers, retrieved)
+    if not refused:
+        # The payload's citation list is compact, so the text must be too:
+        # citations[n - 1] has to be the chunk that [n] refers to.
+        answer = _renumber(answer, markers)
+
+    logger.info(
+        "ask.completed %s",
+        json.dumps(
+            {
+                "question": question,
+                "chunks": [
+                    {
+                        "n": number,
+                        "chunk_id": str(chunk.chunk_id),
+                        "title": chunk.metadata.get("document_title"),
+                        "pages": [
+                            chunk.metadata.get("page_start"),
+                            chunk.metadata.get("page_end"),
+                        ],
+                        "score": round(chunk.score, 3),
+                    }
+                    for number, chunk in enumerate(retrieved, start=1)
+                ],
+                "markers": markers,
+                "citations": [citation.chunk_id for citation in citations],
+                "refused": refused,
+                "reason": str(reason) if refused else None,
+                "attempts": state.get("attempts", 0),
+                "timings": state.get("timings") or {},
+            },
+            default=str,
+        ),
+    )
 
     outcome = AskOutcome(
         conversation_id=conversation_id,
@@ -129,10 +164,9 @@ async def ask(request: AskRequest, *, deps: AskDeps) -> AskOutcome:
 
 
 def _resolve_citations(
-    state: dict[str, object],
+    numbers: list[int],
     retrieved: tuple[RetrievalResult, ...],
 ) -> tuple[Citation, ...]:
-    numbers = _cited_numbers(state)
     seen: set[int] = set()
     citations: list[Citation] = []
 
@@ -180,6 +214,16 @@ def _cited_numbers(state: dict[str, object]) -> list[int]:
         if number not in numbers:
             numbers.append(number)
     return numbers
+
+
+def _renumber(answer: str, numbers: list[int]) -> str:
+    """Rewrite ``[n]`` markers to 1..k in the order they are listed."""
+    mapping = {old: new for new, old in enumerate(numbers, start=1)}
+
+    def replace(match: re.Match[str]) -> str:
+        return f"[{mapping.get(int(match.group(1)), int(match.group(1)))}]"
+
+    return _CITATION_RE.sub(replace, answer)
 
 
 def _source(citation: Citation) -> dict[str, object]:

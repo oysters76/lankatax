@@ -255,14 +255,9 @@ async def test_condense_uses_history_when_present():
     assert queries == ["How is PAYE withheld for company directors?"]
 
 
-async def test_uncited_sentence_is_retried_and_can_be_fixed():
+async def test_uncited_answer_is_retried_and_can_be_fixed():
     drafts = [
-        AnswerDraft(
-            answer=(
-                "Every employer deducts income tax from the gross remuneration [1]. "
-                "Employers must also maintain PAYE Pay Sheets."
-            )
-        ),
+        AnswerDraft(answer="Employers must also maintain PAYE Pay Sheets."),
         AnswerDraft(answer=SUPPORTED_SENTENCE),
     ]
 
@@ -291,8 +286,8 @@ async def test_uncited_sentence_is_retried_and_can_be_fixed():
         for call in fake.calls
         if isinstance(call, list)
     ]
-    retry_prompts = [prompt for prompt in prompts if "maintain PAYE Pay Sheets" in prompt]
-    assert retry_prompts, "the strict retry must quote the rejected sentence"
+    strict_prompts = [prompt for prompt in prompts if "Only state facts" in prompt]
+    assert strict_prompts, "the retry must use the strict instruction"
 
 
 async def test_strict_retry_names_the_claims_the_guard_rejected():
@@ -331,12 +326,7 @@ async def test_strict_retry_names_the_claims_the_guard_rejected():
 
 
 async def test_second_uncited_answer_is_refused():
-    draft = AnswerDraft(
-        answer=(
-            "Every employer deducts income tax from the gross remuneration [1]. "
-            "Employers must also maintain PAYE Pay Sheets."
-        )
-    )
+    draft = AnswerDraft(answer="Employers must also maintain PAYE Pay Sheets.")
 
     async def search(query: str) -> SearchOutcome:
         return _outcome([_result(content=PAYE_SOURCE)])
