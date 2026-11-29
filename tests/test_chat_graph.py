@@ -28,11 +28,31 @@ from tests.helpers import FakeStructuredLLM
 pytestmark = pytest.mark.unit
 
 
-def _result(score: float = 0.8) -> RetrievalResult:
+PAYE_SOURCE = (
+    "Every employer is required to deduct income tax from the gross remuneration for every "
+    "pay period of every employee who is liable to income tax, at the time such remuneration "
+    "is paid or credited. The pay period is a month, week or such other period in respect of "
+    "which remuneration is calculated and paid by an employer to an employee."
+)
+
+SUPPORTED_SENTENCE = (
+    "Every employer is required to deduct income tax from the gross remuneration for every "
+    "employee who is liable to income tax [1]."
+)
+
+UNSUPPORTED_SENTENCE = (
+    "Employers must maintain PAYE Pay Sheets for each employee and record non-cash benefits "
+    "before applying the tax tables [1]."
+)
+
+
+def _result(
+    score: float = 0.8, content: str = "PAYE is withheld by employers every month."
+) -> RetrievalResult:
     return RetrievalResult(
         chunk_id=uuid4(),
         document_id=uuid4(),
-        content="PAYE is withheld by employers every month.",
+        content=content,
         score=score,
         vector_score=score,
         keyword_score=None,
@@ -239,3 +259,93 @@ async def test_condense_uses_history_when_present():
     )
 
     assert queries == ["How is PAYE withheld for company directors?"]
+
+
+async def test_strict_retry_names_the_rejected_sentence():
+    drafts = [
+        AnswerDraft(
+            answer=f"{SUPPORTED_SENTENCE} {UNSUPPORTED_SENTENCE}",
+            citation_numbers=[1],
+        ),
+        AnswerDraft(answer=SUPPORTED_SENTENCE, citation_numbers=[1]),
+    ]
+
+    async def search(query: str) -> SearchOutcome:
+        return _outcome([_result(content=PAYE_SOURCE)], "[1] PAYE circular")
+
+    graph, fake = _graph(
+        {
+            GuardClassification: GuardClassification(allowed=True),
+            AnswerDraft: drafts,
+            GroundingCheck: GroundingCheck(grounded=True),
+        },
+        search,
+    )
+
+    state = await graph.ainvoke(
+        {"question": "How is PAYE withheld by an employer?", "history": [], "attempts": 0}
+    )
+
+    assert state["refused"] is False
+    assert state["attempts"] == 1
+    assert state["answer"] == SUPPORTED_SENTENCE
+
+    prompts = [
+        " ".join(str(getattr(message, "content", "")) for message in call)
+        for call in fake.calls
+        if isinstance(call, list)
+    ]
+    retry_prompts = [prompt for prompt in prompts if "Pay Sheets" in prompt]
+    assert retry_prompts, "the strict retry must quote the rejected sentence"
+    assert "do not support" in retry_prompts[0]
+
+
+async def test_unrepaired_sentence_is_dropped_from_the_final_answer():
+    draft = AnswerDraft(
+        answer=f"{SUPPORTED_SENTENCE} {UNSUPPORTED_SENTENCE}",
+        citation_numbers=[1],
+    )
+
+    async def search(query: str) -> SearchOutcome:
+        return _outcome([_result(content=PAYE_SOURCE)], "[1] PAYE circular")
+
+    graph, _ = _graph(
+        {
+            GuardClassification: GuardClassification(allowed=True),
+            AnswerDraft: [draft, draft],
+            GroundingCheck: GroundingCheck(grounded=True),
+        },
+        search,
+    )
+
+    state = await graph.ainvoke(
+        {"question": "How is PAYE withheld by an employer?", "history": [], "attempts": 0}
+    )
+
+    assert state["refused"] is False
+    assert state["answer"] == SUPPORTED_SENTENCE
+    assert "Pay Sheets" not in state["answer"]
+    assert state["output_guard"].verdict is OutputVerdict.ok
+
+
+async def test_answer_with_only_unsupported_sentences_is_refused():
+    draft = AnswerDraft(answer=UNSUPPORTED_SENTENCE, citation_numbers=[1])
+
+    async def search(query: str) -> SearchOutcome:
+        return _outcome([_result(content=PAYE_SOURCE)], "[1] PAYE circular")
+
+    graph, _ = _graph(
+        {
+            GuardClassification: GuardClassification(allowed=True),
+            AnswerDraft: [draft, draft],
+            GroundingCheck: GroundingCheck(grounded=True),
+        },
+        search,
+    )
+
+    state = await graph.ainvoke(
+        {"question": "How is PAYE withheld by an employer?", "history": [], "attempts": 0}
+    )
+
+    assert state["refused"] is True
+    assert state["reason"] is GuardrailReason.ungrounded

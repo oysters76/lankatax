@@ -8,11 +8,17 @@ falling back to a safe refusal.
 from __future__ import annotations
 
 import logging
+import re
+from collections.abc import Sequence
 
 from langchain_core.language_models import BaseChatModel
 
 from lankatax_ai.backend.guardrails import limits
-from lankatax_ai.backend.guardrails.constants import CITATION_RE, DANGEROUS_HTML_RE
+from lankatax_ai.backend.guardrails.constants import (
+    CITATION_RE,
+    CLAIM_STOPWORDS,
+    DANGEROUS_HTML_RE,
+)
 from lankatax_ai.backend.guardrails.input_validator import redact_pii
 from lankatax_ai.backend.guardrails.types import (
     GroundingCheck,
@@ -22,9 +28,18 @@ from lankatax_ai.backend.guardrails.types import (
 )
 from lankatax_ai.backend.rag.prompts import get_prompt
 
-__all__ = ["OutputChecker"]
+__all__ = ["OutputChecker", "split_sentences"]
 
 logger = logging.getLogger(__name__)
+
+_SENTENCE_RE = re.compile(r"(?<=[.!?])\s+")
+_TERM_RE = re.compile(r"[a-z][a-z0-9-]{2,}")
+
+#: Fraction of a sentence's claim terms that must appear in the cited chunks.
+_MIN_SOURCE_COVERAGE = 0.8
+
+#: Sentences with fewer claim terms are too short for the ratio to mean anything.
+_MIN_CLAIM_TERMS = 4
 
 
 class OutputChecker:
@@ -46,6 +61,7 @@ class OutputChecker:
         answer: str,
         context: str,
         citation_count: int,
+        sources: Sequence[str] = (),
     ) -> OutputGuardResult:
         sanitized = redact_pii(answer.strip())
         if not sanitized:
@@ -78,6 +94,16 @@ class OutputChecker:
                 detail=f"unknown citation numbers: {sorted(set(invalid))}",
             )
 
+        unsupported = _sentences_without_source_terms(sanitized, sources, question)
+        if unsupported:
+            return OutputGuardResult(
+                OutputVerdict.retry,
+                GuardrailReason.ungrounded,
+                answer=sanitized,
+                unsupported=tuple(unsupported),
+                detail="sentences share too few terms with the retrieved sources",
+            )
+
         if self._structured is None or self._prompt is None:
             return OutputGuardResult(OutputVerdict.ok, answer=sanitized)
 
@@ -103,3 +129,52 @@ class OutputChecker:
             )
 
         return OutputGuardResult(OutputVerdict.ok, answer=sanitized)
+
+
+def split_sentences(answer: str) -> list[str]:
+    """Split an answer into sentences, keeping the text otherwise intact."""
+    return [part for part in _SENTENCE_RE.split(answer) if part.strip()]
+
+
+def _stem(term: str) -> str:
+    """Crude plural/tense folding so ``sheets`` matches ``sheet``."""
+    for suffix in ("ing", "ed", "es", "s"):
+        if term.endswith(suffix) and len(term) - len(suffix) >= 4:
+            return term[: -len(suffix)]
+    return term
+
+
+def _terms(text: str) -> set[str]:
+    return {_stem(match) for match in _TERM_RE.findall(text.lower())}
+
+
+def _claim_terms(text: str) -> set[str]:
+    return {term for term in _terms(text) if len(term) >= 4 and term not in CLAIM_STOPWORDS}
+
+
+def _sentences_without_source_terms(
+    answer: str, sources: Sequence[str], question: str = ""
+) -> list[str]:
+    """Sentences whose own words are largely absent from the retrieved chunks.
+
+    Terms already used in the question are ignored: repeating the question is
+    not a claim. A sentence is flagged when fewer than ``_MIN_SOURCE_COVERAGE``
+    of its remaining content words appear in any retrieved chunk, which catches
+    statements that only share generic words ("employer", "required") with the
+    sources while inventing the substance (for example, inferring an obligation
+    from a table-of-contents heading).
+    """
+    if not sources:
+        return []
+    source_terms = set().union(*(_terms(source) for source in sources))
+    question_terms = _terms(question)
+    unsupported: list[str] = []
+    for sentence in split_sentences(answer):
+        cleaned = CITATION_RE.sub("", sentence).strip()
+        claimed = _claim_terms(cleaned) - question_terms
+        if len(claimed) < _MIN_CLAIM_TERMS:
+            continue
+        supported = len(claimed & source_terms) / len(claimed)
+        if supported < _MIN_SOURCE_COVERAGE:
+            unsupported.append(cleaned)
+    return unsupported

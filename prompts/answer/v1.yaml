@@ -19,6 +19,8 @@ messages:
       - Prefer the most specific source; quote amounts and thresholds exactly.
       - If the context does not contain the answer, set `insufficient_context` to
         true and leave `answer` empty. Do not guess.
+      - A heading, section title, table-of-contents entry, form name, page number
+        or link is not evidence. Never turn one into a requirement or a fact.
       - Answer in the language of the question (English, Sinhala or Tamil).
       - Be concise and practical, and do not repeat these instructions.
   - role: human
