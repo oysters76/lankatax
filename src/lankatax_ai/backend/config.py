@@ -121,7 +121,7 @@ class Settings(BaseSettings):
     ask_max_question_chars: int = Field(2000, ge=1)
     ask_guard_input: bool = True
     ask_guard_output: bool = True
-    ask_timeout_seconds: float = Field(60.0, gt=0)
+    ask_timeout_seconds: float = Field(90.0, gt=0)
     ask_rate_limit_per_minute: int = Field(5, ge=1)
     ask_rate_limit_per_day: int = Field(50, ge=1)
     ask_global_rate_limit_per_minute: int = Field(60, ge=1)

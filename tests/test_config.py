@@ -318,3 +318,14 @@ def test_embedding_policy_rejects_invalid_settings(monkeypatch, name, value):
 
     with pytest.raises(ValidationError):
         _load()
+
+
+def test_ask_timeout_default_leaves_room_for_one_retry(monkeypatch):
+    monkeypatch.delenv("ASK_TIMEOUT_SECONDS", raising=False)
+
+    from lankatax_ai.backend.config import Settings
+
+    settings = Settings(_env_file=None)
+
+    # A grounded retry needs a second answer call plus the output guard.
+    assert settings.ask_timeout_seconds >= 90
