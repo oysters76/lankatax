@@ -15,9 +15,12 @@ from lankatax_ai.backend.chat.constants import (
 )
 from lankatax_ai.backend.chat.schemas import AnswerDraft, CondensedQuestion
 from lankatax_ai.backend.chat.types import AskState, SearchRunner
-from lankatax_ai.backend.guardrails.constants import CITATION_RE
 from lankatax_ai.backend.guardrails.input_validator import InputValidator
-from lankatax_ai.backend.guardrails.output_checker import OutputChecker, split_sentences
+from lankatax_ai.backend.guardrails.output_checker import (
+    OutputChecker,
+    claim_text,
+    split_sentences,
+)
 from lankatax_ai.backend.guardrails.types import (
     GuardrailReason,
     InputGuardResult,
@@ -60,11 +63,11 @@ def _strict_suffix(state: AskState) -> str:
 
 def _drop_sentences(answer: str, rejected: tuple[str, ...]) -> str:
     """Remove whole sentences the deterministic check rejected."""
-    targets = {" ".join(item.split()).lower() for item in rejected}
+    targets = {claim_text(item).lower() for item in rejected}
     kept = [
         sentence
         for sentence in split_sentences(answer)
-        if " ".join(CITATION_RE.sub("", sentence).split()).lower() not in targets
+        if claim_text(sentence).lower() not in targets
     ]
     return " ".join(sentence.strip() for sentence in kept).strip()
 

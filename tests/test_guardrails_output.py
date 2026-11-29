@@ -207,3 +207,26 @@ async def test_sentence_cited_to_the_wrong_chunk_triggers_a_retry():
 
     assert result.verdict is OutputVerdict.retry
     assert len(result.unsupported) == 3
+
+
+async def test_unsupported_clause_is_not_hidden_behind_a_supported_one():
+    checker, _ = _checker(GroundingCheck(grounded=True))
+    answer = (
+        "Employers are required to remit the total deducted amount to the department by "
+        "the 15th of the following month and maintain PAYE Pay Sheets for records [1]."
+    )
+
+    result = await checker.check(
+        question="How is PAYE withheld by an employer?",
+        answer=answer,
+        context="[1] circular",
+        citation_count=1,
+        sources=[CIRCULAR],
+    )
+
+    expected = (
+        "Employers are required to remit the total deducted amount to the department by "
+        "the 15th of the following month and maintain PAYE Pay Sheets for records"
+    )
+    assert result.verdict is OutputVerdict.retry
+    assert result.unsupported == (expected,)
