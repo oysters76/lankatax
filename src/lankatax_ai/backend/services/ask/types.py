@@ -45,6 +45,7 @@ class AskOptions:
     answer_max_tokens: int = dataclasses.field(
         default_factory=lambda: settings.ask_answer_max_tokens
     )
+    temperature: float = 0.0
 
     def __post_init__(self) -> None:
         require_range("Top-k", self.top_k, limits.MIN_TOP_K, limits.MAX_TOP_K)
@@ -53,6 +54,8 @@ class AskOptions:
             raise ValidationError("min_score must be between 0 and 1")
         if self.answer_max_tokens < 1:
             raise ValidationError("answer_max_tokens must be positive")
+        if not 0.0 <= self.temperature <= 2.0:
+            raise ValidationError("temperature must be between 0 and 2")
 
 
 @dataclasses.dataclass(frozen=True, slots=True)

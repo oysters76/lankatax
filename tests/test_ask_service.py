@@ -200,6 +200,8 @@ async def test_options_are_validated():
         AskOptions(top_k=0)
     with pytest.raises(ValidationError, match="min_score"):
         AskOptions(min_score=2.0)
+    with pytest.raises(ValidationError, match="temperature"):
+        AskOptions(temperature=2.5)
 
 
 async def test_busy_slot_rejects_before_running_the_graph():

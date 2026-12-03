@@ -82,7 +82,16 @@ def build_ask_deps(
 
 
 def _build_graph(options: AskOptions, search_deps: SearchDeps) -> AnswerGraph:
-    llm: BaseChatModel = build_llm(options.provider, max_tokens=options.answer_max_tokens)
+    llm: BaseChatModel = build_llm(
+        options.provider,
+        max_tokens=options.answer_max_tokens,
+        temperature=options.temperature,
+    )
+    guard_llm: BaseChatModel = build_llm(
+        options.provider,
+        max_tokens=options.answer_max_tokens,
+        temperature=0.0,
+    )
 
     async def run_search(query: str) -> SearchOutcome:
         return await search(
@@ -103,11 +112,11 @@ def _build_graph(options: AskOptions, search_deps: SearchDeps) -> AnswerGraph:
             search=run_search,
             config=config,
             input_validator=(
-                InputValidator(llm=llm, max_chars=settings.ask_max_question_chars)
+                InputValidator(llm=guard_llm, max_chars=settings.ask_max_question_chars)
                 if options.guard_input
                 else None
             ),
-            output_checker=OutputChecker(llm=llm) if options.guard_output else None,
+            output_checker=OutputChecker(llm=guard_llm) if options.guard_output else None,
         )
     )
     return cast(AnswerGraph, graph)

@@ -19,7 +19,7 @@ from lankatax_ai.backend.api.schemas import (
 )
 from lankatax_ai.backend.api.utils import link
 from lankatax_ai.backend.config import settings
-from lankatax_ai.backend.services.ask import AskOutcome, AskRequest
+from lankatax_ai.backend.services.ask import AskOptions, AskOutcome, AskRequest
 from lankatax_ai.backend.services.ask import ask as run_ask
 
 router = APIRouter(tags=["ask"])
@@ -73,11 +73,17 @@ async def ask(
         request.headers.get("x-forwarded-for"),
         settings.ask_trusted_proxies.split(","),
     )
+    options = (
+        AskOptions(temperature=payload.temperature)
+        if payload.temperature is not None
+        else AskOptions()
+    )
     outcome = await run_ask(
         AskRequest(
             question=payload.question,
             conversation_id=(str(payload.conversation_id) if payload.conversation_id else None),
             fingerprint=client_key,
+            options=options,
         ),
         deps=deps.ask,
     )

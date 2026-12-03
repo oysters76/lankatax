@@ -335,14 +335,18 @@ def _harness(
     ask_graph: Any = None,
     ask_limiter: Any = None,
     ask_store: Any = None,
+    ask_graph_factory: Any = None,
 ) -> _Harness:
     analytics = _FakeAnalytics()
     ask_graph = ask_graph if ask_graph is not None else _FakeAnswerGraph()
     ask_store = ask_store if ask_store is not None else InMemoryConversationStore()
+    graph_factory = (
+        ask_graph_factory if ask_graph_factory is not None else (lambda options: ask_graph)
+    )
     deps = ApiDeps(
         session_factory=session_factory,
         ask=AskDeps(
-            graph_factory=lambda options: ask_graph,
+            graph_factory=graph_factory,
             conversation_store=ask_store,
             rate_limiter=ask_limiter or QuotaLimiter([RateLimitRule(100, 60)]),
         ),
@@ -604,6 +608,35 @@ def test_ask_rejects_an_overlong_question(client: TestClient) -> None:
     response = client.post(ASK_URL, json={"question": "x" * 2001})
 
     assert response.status_code == 422
+
+
+def test_ask_accepts_a_temperature(client: TestClient) -> None:
+    response = client.post(ASK_URL, json={"question": "PAYE?", "temperature": 0.7})
+
+    assert response.status_code == 200
+
+
+def test_ask_rejects_an_out_of_range_temperature(client: TestClient) -> None:
+    response = client.post(ASK_URL, json={"question": "PAYE?", "temperature": 2.5})
+
+    assert response.status_code == 422
+    assert response.json()["code"] == "validation_error"
+
+
+def test_ask_passes_temperature_downstream() -> None:
+    captured: list[float] = []
+
+    def factory(options: Any) -> Any:
+        captured.append(options.temperature)
+        return _FakeAnswerGraph()
+
+    harness = _harness(ask_graph_factory=factory)
+    client = TestClient(create_app(api_deps=harness.deps, auth_config=AUTH))
+
+    response = client.post(ASK_URL, json={"question": "PAYE?", "temperature": 0.7})
+
+    assert response.status_code == 200
+    assert captured == [0.7]
 
 
 def test_ask_rate_limit_returns_retry_after() -> None:

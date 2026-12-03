@@ -53,6 +53,13 @@ def test_max_tokens_override_is_respected(provider, attribute):
     assert getattr(llm, attribute) == 321
 
 
+@pytest.mark.parametrize("provider", [case[0] for case in PROVIDER_CASES])
+def test_temperature_override_is_respected(provider):
+    llm = build_llm(provider, temperature=0.3)
+
+    assert llm.temperature == 0.3
+
+
 def test_deepseek_points_at_deepseek_base_url():
     llm = build_llm(LlmProvider.deepseek)
 
