@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 from lankatax_ai.backend.db.models import Chunk as ChunkModel
 from lankatax_ai.backend.db.models import Document
 from lankatax_ai.backend.documents import DocumentStore
-from lankatax_ai.backend.ingestion.pipeline import ingest_batches, ingest_document
+from lankatax_ai.backend.ingestion.pipeline import ingest_batches
 from lankatax_ai.backend.ingestion.store import IngestionStore
 from lankatax_ai.backend.ingestion.types import ChunkConfig, EmbeddingPolicy
 from tests.helpers import make_document
@@ -45,8 +45,19 @@ async def _chunk_count(session, document_id) -> int:
     ) or 0
 
 
+async def _ingest_once(session, document_id, model) -> int:
+    batches = [
+        batch
+        async for batch in ingest_batches(
+            IngestionStore(session), [document_id], ChunkConfig(), model, POLICY
+        )
+    ]
+    assert batches and batches[-1].error is None
+    return batches[-1].chunks_created
+
+
 async def test_reingest_replaces_chunks_without_duplication(clean_session):
-    doc, doc_id = await _insert(
+    _doc, doc_id = await _insert(
         clean_session,
         url="https://www.ird.gov.lk/rebuild",
         raw_text="PAYE is deducted by the employer. Employees file annual returns.",
@@ -54,25 +65,8 @@ async def test_reingest_replaces_chunks_without_duplication(clean_session):
     )
     model = _model()
 
-    first_count, _ = await ingest_document(
-        clean_session,
-        doc,
-        ChunkConfig(),
-        model,
-        POLICY,
-    )
-    await clean_session.commit()
-
-    refreshed = await DocumentStore(clean_session).get(doc_id)
-    assert refreshed is not None
-    second_count, _ = await ingest_document(
-        clean_session,
-        refreshed,
-        ChunkConfig(),
-        model,
-        POLICY,
-    )
-    await clean_session.commit()
+    first_count = await _ingest_once(clean_session, doc_id, model)
+    second_count = await _ingest_once(clean_session, doc_id, model)
 
     assert first_count == second_count
     assert await _chunk_count(clean_session, doc_id) == second_count
