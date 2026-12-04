@@ -19,6 +19,7 @@ from lankatax_ai.backend.services.errors import (
     RateLimitError,
     ValidationError,
 )
+from lankatax_ai.backend.types import TEMPERATURE_RANGE, LlmProvider
 
 pytestmark = pytest.mark.unit
 
@@ -202,6 +203,11 @@ async def test_options_are_validated():
         AskOptions(min_score=2.0)
     with pytest.raises(ValidationError, match="temperature"):
         AskOptions(temperature=2.5)
+    assert AskOptions(temperature=2.0).temperature == 2.0
+
+
+async def test_temperature_range_covers_every_provider():
+    assert set(TEMPERATURE_RANGE) == set(LlmProvider)
 
 
 async def test_busy_slot_rejects_before_running_the_graph():

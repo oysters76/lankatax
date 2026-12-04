@@ -298,7 +298,7 @@ class AskRequestSchema(BaseModel):
 
     question: str = Field(min_length=1)
     conversation_id: UUID | None = None
-    temperature: float | None = Field(default=None, ge=0.0, le=2.0)
+    temperature: float | None = Field(default=None, ge=0.0)
 
     @field_validator("question")
     @classmethod

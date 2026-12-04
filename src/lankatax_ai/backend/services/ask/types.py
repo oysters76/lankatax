@@ -18,7 +18,7 @@ from lankatax_ai.backend.rag.types import RetrievalResult
 from lankatax_ai.backend.services.ask import limits
 from lankatax_ai.backend.services.errors import ValidationError
 from lankatax_ai.backend.services.utils import require_range
-from lankatax_ai.backend.types import LlmProvider
+from lankatax_ai.backend.types import TEMPERATURE_RANGE, LlmProvider
 
 __all__ = [
     "AnswerGraph",
@@ -54,8 +54,8 @@ class AskOptions:
             raise ValidationError("min_score must be between 0 and 1")
         if self.answer_max_tokens < 1:
             raise ValidationError("answer_max_tokens must be positive")
-        if not 0.0 <= self.temperature <= 2.0:
-            raise ValidationError("temperature must be between 0 and 2")
+        low, high = TEMPERATURE_RANGE[self.provider]
+        require_range("temperature", self.temperature, low, high)
 
 
 @dataclasses.dataclass(frozen=True, slots=True)

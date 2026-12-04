@@ -47,3 +47,12 @@ MODEL_TOKEN_BUDGETS: dict[LlmProvider, int] = {
     LlmProvider.deepseek: 6000,
     LlmProvider.openai: 8000,
 }
+
+# Inclusive temperature bounds each provider's SDK accepts. Validation reads
+# these so adding a provider with a tighter cap updates one place.
+TEMPERATURE_RANGE: dict[LlmProvider, tuple[float, float]] = {
+    LlmProvider.gemini: (0.0, 2.0),
+    LlmProvider.groq: (0.0, 2.0),
+    LlmProvider.deepseek: (0.0, 2.0),
+    LlmProvider.openai: (0.0, 2.0),
+}
