@@ -12,7 +12,10 @@ import logging
 from langchain_core.language_models import BaseChatModel
 
 from lankatax_ai.backend.guardrails import limits
-from lankatax_ai.backend.guardrails.constants import CITATION_RE, DANGEROUS_HTML_RE
+from lankatax_ai.backend.guardrails.constants import (
+    CITATION_RE,
+    DANGEROUS_HTML_RE,
+)
 from lankatax_ai.backend.guardrails.input_validator import redact_pii
 from lankatax_ai.backend.guardrails.types import (
     GroundingCheck,
@@ -76,6 +79,16 @@ class OutputChecker:
                 GuardrailReason.ungrounded,
                 answer=sanitized,
                 detail=f"unknown citation numbers: {sorted(set(invalid))}",
+            )
+
+        if not CITATION_RE.search(sanitized):
+            # No citation at all means no evidence trail to check. Whether the
+            # cited blocks actually support the claims is the guard model's job.
+            return OutputGuardResult(
+                OutputVerdict.retry,
+                GuardrailReason.ungrounded,
+                answer=sanitized,
+                detail="answer has no citations",
             )
 
         if self._structured is None or self._prompt is None:

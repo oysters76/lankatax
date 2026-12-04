@@ -25,6 +25,7 @@ from lankatax_ai.backend.guardrails.types import (
     OutputVerdict,
 )
 from lankatax_ai.backend.memory.types import Turn
+from lankatax_ai.backend.rag.evidence import Evidence
 from lankatax_ai.backend.rag.prompts import get_prompt
 
 __all__ = ["AskNodes"]
@@ -41,6 +42,22 @@ def _timings(state: AskState, stage: str, started: float) -> dict[str, int]:
     timings = dict(state.get("timings") or {})
     timings[stage] = int((time.perf_counter() - started) * 1000)
     return timings
+
+
+def _strict_suffix(state: AskState) -> str:
+    """Strict retry instruction, naming the sentences the guard rejected."""
+    guard = state.get("output_guard")
+    claims = getattr(guard, "unsupported", ()) if guard is not None else ()
+    if not claims:
+        return STRICT_SUFFIX
+    bullets = "\n".join(f"- {claim}" for claim in claims)
+    return (
+        f"{STRICT_SUFFIX}\n\nThe previous draft made these statements, which the "
+        "retrieved documents do not support. Rewrite the answer so every clause is "
+        "stated explicitly in the context and cites the block that states it: keep "
+        "the clauses that are supported, and re-cite or remove only the unsupported "
+        f"parts.\n{bullets}"
+    )
 
 
 def _usage(state: AskState, calls: int = 0) -> dict[str, int]:
@@ -87,7 +104,9 @@ class AskNodes:
         if not self._guard_input or self._input_validator is None:
             return update
 
-        result: InputGuardResult = await self._input_validator.validate(question)
+        result: InputGuardResult = await self._input_validator.validate(
+            question, history=_history_text(state.get("history") or [])
+        )
         update["input_guard"] = result
         update["question"] = result.question or question
         update["standalone_query"] = result.question or question
@@ -128,26 +147,25 @@ class AskNodes:
     async def retrieve(self, state: AskState) -> AskState:
         started = time.perf_counter()
         outcome = await self._search(state.get("standalone_query") or state["question"])
+        # Retrieval order is citation order: block [1] is results[0], always.
         return {
-            "retrieved": list(outcome.results),
-            "context": outcome.context or "",
+            "evidence": Evidence(tuple(outcome.results)),
             "timings": _timings(state, "retrieve", started),
         }
 
     async def assess_context(self, state: AskState) -> AskState:
         started = time.perf_counter()
-        retrieved = state.get("retrieved") or []
-        context = (state.get("context") or "").strip()
+        evidence = state.get("evidence")
         timings = _timings(state, "assess_context", started)
 
-        if not retrieved or not context:
+        if not evidence or not evidence.text.strip():
             return {
                 "refused": True,
                 "reason": GuardrailReason.insufficient_context,
                 "timings": timings,
             }
 
-        if max(result.score for result in retrieved) < self._min_score:
+        if evidence.best_score < self._min_score:
             return {
                 "refused": True,
                 "reason": GuardrailReason.insufficient_context,
@@ -166,11 +184,12 @@ class AskNodes:
         started = time.perf_counter()
         question = state.get("question") or state["question"]
         if strict:
-            question = f"{question}{STRICT_SUFFIX}"
+            question = f"{question}{_strict_suffix(state)}"
 
+        evidence = state.get("evidence") or Evidence()
         messages = self._answer_prompt.format_messages(
             question=question,
-            context=state.get("context") or "",
+            context=evidence.text,
             history=_history_text(state.get("history") or []),
         )
         raw = await self._answer_llm.ainvoke(messages)
@@ -201,11 +220,12 @@ class AskNodes:
                 "timings": timings,
             }
 
+        evidence = state.get("evidence") or Evidence()
         result = await self._output_checker.check(
             question=state.get("question") or "",
             answer=answer,
-            context=state.get("context") or "",
-            citation_count=len(state.get("retrieved") or []),
+            context=evidence.text,
+            citation_count=len(evidence.chunks),
         )
         update: AskState = {
             "output_guard": result,
@@ -217,6 +237,7 @@ class AskNodes:
             update["refused"] = True
             update["reason"] = result.reason
         elif result.verdict is OutputVerdict.retry and state.get("attempts", 0) >= 1:
+            # One corrective attempt is the budget; never ship a guessed answer.
             update["refused"] = True
             update["reason"] = result.reason or GuardrailReason.ungrounded
         return update

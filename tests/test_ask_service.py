@@ -11,9 +11,15 @@ from lankatax_ai.backend.chat import AnswerDraft
 from lankatax_ai.backend.config import settings
 from lankatax_ai.backend.guardrails import GuardrailReason, RateLimiter
 from lankatax_ai.backend.memory import InMemoryConversationStore, Turn
+from lankatax_ai.backend.rag.evidence import Evidence
 from lankatax_ai.backend.rag.types import RetrievalResult
 from lankatax_ai.backend.services.ask import AskDeps, AskOptions, AskRequest, ask
-from lankatax_ai.backend.services.errors import RateLimitError, UpstreamError, ValidationError
+from lankatax_ai.backend.services.errors import (
+    GatewayTimeoutError,
+    RateLimitError,
+    ValidationError,
+)
+from lankatax_ai.backend.types import TEMPERATURE_RANGE, LlmProvider
 
 pytestmark = pytest.mark.unit
 
@@ -26,7 +32,12 @@ def _result(score: float = 0.8) -> RetrievalResult:
         score=score,
         vector_score=score,
         keyword_score=None,
-        metadata={"document_title": "PAYE guide", "from_url": "https://ird.gov.lk/paye"},
+        metadata={
+            "document_title": "PAYE guide",
+            "from_url": "https://ird.gov.lk/paye",
+            "page_start": 4,
+            "page_end": 5,
+        },
     )
 
 
@@ -46,11 +57,18 @@ class _SlowGraph:
         return dict(state)
 
 
-def _deps(graph: Any, *, store: Any = None, limiter: Any = None) -> AskDeps:
+def _deps(
+    graph: Any,
+    *,
+    store: Any = None,
+    limiter: Any = None,
+    slots: Any = None,
+) -> AskDeps:
     return AskDeps(
         graph_factory=lambda options: graph,
         conversation_store=store or InMemoryConversationStore(),
         rate_limiter=limiter or RateLimiter(limit=100),
+        slots=slots,
     )
 
 
@@ -60,8 +78,8 @@ def _answer_state(**overrides: Any) -> dict[str, Any]:
         "answer": "Employers withhold it monthly [1].",
         "refused": False,
         "reason": None,
-        "draft": AnswerDraft(answer="Employers withhold it monthly [1].", citation_numbers=[1]),
-        "retrieved": [_result()],
+        "draft": AnswerDraft(answer="Employers withhold it monthly [1]."),
+        "evidence": Evidence((_result(),)),
         "timings": {"answer": 4, "retrieve": 7},
         "usage": {"llm_calls": 3},
     }
@@ -79,11 +97,13 @@ async def test_ask_returns_answer_and_citations_and_persists():
     assert outcome.refused is False
     assert outcome.citations[0].title == "PAYE guide"
     assert outcome.citations[0].url == "https://ird.gov.lk/paye"
+    assert outcome.citations[0].page_start == 4
+    assert outcome.citations[0].page_end == 5
     assert outcome.usage.llm_calls == 3
     assert outcome.usage.retrieved_chunks == 1
     assert outcome.timings == {"answer": 4, "retrieve": 7}
     assert graph.calls[0]["history"] == []
-    turns = await store.load(outcome.conversation_id, limit=10)
+    turns = await store.load(outcome.conversation_id, limit=10, owner="anonymous")
     assert [turn.role for turn in turns] == ["user", "assistant"]
     assert turns[1].sources[0]["title"] == "PAYE guide"
 
@@ -95,7 +115,7 @@ async def test_refusal_is_not_persisted():
             refused=True,
             reason=GuardrailReason.off_topic,
             draft=None,
-            retrieved=[],
+            evidence=Evidence(),
         )
     )
     store = InMemoryConversationStore()
@@ -106,25 +126,33 @@ async def test_refusal_is_not_persisted():
     assert outcome.refused is True
     assert outcome.reason is GuardrailReason.off_topic
     assert outcome.citations == ()
-    assert await store.load(outcome.conversation_id, limit=10) == []
+    assert await store.load(outcome.conversation_id, limit=10, owner="anonymous") == []
 
 
 async def test_existing_conversation_history_reaches_the_graph():
     store = InMemoryConversationStore()
     conversation_id = await store.create(fingerprint="user")
-    await store.append(conversation_id, [Turn(role="user", content="How is PAYE withheld?")])
+    await store.append(
+        conversation_id,
+        [Turn(role="user", content="How is PAYE withheld?")],
+        owner="user",
+    )
     graph = _FakeGraph(_answer_state())
     deps = _deps(graph, store=store)
 
     outcome = await ask(
-        AskRequest(question="What about directors?", conversation_id=conversation_id),
+        AskRequest(
+            question="What about directors?",
+            conversation_id=conversation_id,
+            fingerprint="user",
+        ),
         deps=deps,
     )
 
     assert outcome.conversation_id == conversation_id
     history = graph.calls[0]["history"]
     assert [turn.content for turn in history] == ["How is PAYE withheld?"]
-    turns = await store.load(conversation_id, limit=10)
+    turns = await store.load(conversation_id, limit=10, owner="user")
     assert len(turns) == 3
 
 
@@ -150,14 +178,15 @@ async def test_timeout_maps_to_an_upstream_error(monkeypatch):
     monkeypatch.setattr(settings, "ask_timeout_seconds", 0.001)
     deps = _deps(_SlowGraph())
 
-    with pytest.raises(UpstreamError, match="too long"):
+    with pytest.raises(GatewayTimeoutError, match="too long"):
         await ask(AskRequest(question="How is PAYE withheld?"), deps=deps)
 
 
 async def test_unknown_citation_numbers_are_dropped():
     graph = _FakeGraph(
         _answer_state(
-            draft=AnswerDraft(answer="PAYE is 18% [3].", citation_numbers=[3]),
+            answer="PAYE is 18% [3].",
+            draft=AnswerDraft(answer="PAYE is 18% [3]."),
         )
     )
     deps = _deps(graph)
@@ -172,3 +201,61 @@ async def test_options_are_validated():
         AskOptions(top_k=0)
     with pytest.raises(ValidationError, match="min_score"):
         AskOptions(min_score=2.0)
+    with pytest.raises(ValidationError, match="temperature"):
+        AskOptions(temperature=2.5)
+    assert AskOptions(temperature=2.0).temperature == 2.0
+
+
+async def test_temperature_range_covers_every_provider():
+    assert set(TEMPERATURE_RANGE) == set(LlmProvider)
+
+
+async def test_busy_slot_rejects_before_running_the_graph():
+    slots = asyncio.Semaphore(1)
+    await slots.acquire()
+    graph = _FakeGraph(_answer_state())
+    deps = _deps(graph, slots=slots)
+
+    with pytest.raises(RateLimitError, match="busy"):
+        await ask(AskRequest(question="PAYE?"), deps=deps)
+
+    assert graph.calls == []
+    slots.release()
+
+
+async def test_citations_come_from_the_answer_text_not_the_draft_declaration():
+    first = _result()
+    second = _result()
+    graph = _FakeGraph(
+        _answer_state(
+            answer="Employers withhold it monthly [1].",
+            draft=AnswerDraft(
+                answer="Employers withhold it monthly [1].",
+            ),
+            evidence=Evidence((first, second)),
+        )
+    )
+
+    outcome = await ask(AskRequest(question="How is PAYE withheld?"), deps=_deps(graph))
+
+    assert len(outcome.citations) == 1
+    assert outcome.citations[0].chunk_id == str(first.chunk_id)
+
+
+async def test_answer_markers_are_renumbered_to_match_the_citation_list():
+    first, second, third = _result(), _result(), _result()
+    graph = _FakeGraph(
+        _answer_state(
+            answer="First fact [1]. Second fact [3].",
+            draft=AnswerDraft(answer="First fact [1]. Second fact [3]."),
+            evidence=Evidence((first, second, third)),
+        )
+    )
+
+    outcome = await ask(AskRequest(question="Two facts?"), deps=_deps(graph))
+
+    assert outcome.answer == "First fact [1]. Second fact [2]."
+    assert [citation.chunk_id for citation in outcome.citations] == [
+        str(first.chunk_id),
+        str(third.chunk_id),
+    ]

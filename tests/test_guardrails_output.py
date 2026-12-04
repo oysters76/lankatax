@@ -103,3 +103,61 @@ async def test_classifier_failure_accepts_the_answer():
     )
 
     assert result.verdict is OutputVerdict.ok
+
+
+async def test_answer_without_any_citation_triggers_a_retry():
+    checker, _ = _checker(GroundingCheck(grounded=True))
+
+    result = await checker.check(
+        question="How is PAYE withheld by an employer?",
+        answer="Every employer deducts income tax from the gross remuneration.",
+        context="[1] circular",
+        citation_count=1,
+    )
+
+    assert result.verdict is OutputVerdict.retry
+    assert result.reason is GuardrailReason.ungrounded
+    assert result.detail == "answer has no citations"
+
+
+async def test_every_cited_sentence_passes_the_structural_check():
+    checker, _ = _checker(GroundingCheck(grounded=True))
+
+    result = await checker.check(
+        question="What is the standard VAT rate?",
+        answer="The standard rate is 15% until 31.12.2023 [1]. It is 18% from 01.01.2024 [2].",
+        context="[1] rate table [2] rate table",
+        citation_count=2,
+    )
+
+    assert result.verdict is OutputVerdict.ok
+    assert result.unsupported == ()
+
+
+async def test_one_citation_covers_the_whole_answer():
+    checker, _ = _checker(GroundingCheck(grounded=True))
+
+    result = await checker.check(
+        question="What is the VAT rate?",
+        answer="The rate is 18% from 01.01.2024, per the VAT Act No. 14 of 2002 [1].",
+        context="[1] table",
+        citation_count=1,
+    )
+
+    assert result.verdict is OutputVerdict.ok
+
+
+async def test_guard_model_decides_semantic_grounding():
+    checker, _ = _checker(
+        GroundingCheck(grounded=False, unsupported_claims=["Pay Sheets are required"])
+    )
+
+    result = await checker.check(
+        question="How is PAYE withheld?",
+        answer="Employers must keep PAYE Pay Sheets [1].",
+        context="[1] circular contents page",
+        citation_count=1,
+    )
+
+    assert result.verdict is OutputVerdict.retry
+    assert result.unsupported == ("Pay Sheets are required",)

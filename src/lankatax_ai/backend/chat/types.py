@@ -17,7 +17,7 @@ from lankatax_ai.backend.guardrails.types import (
     OutputGuardResult,
 )
 from lankatax_ai.backend.memory.types import Turn
-from lankatax_ai.backend.rag.types import RetrievalResult
+from lankatax_ai.backend.rag.evidence import Evidence
 from lankatax_ai.backend.services.search.types import SearchOutcome
 
 __all__ = ["AskState", "GraphConfig", "GraphDeps", "SearchRunner"]
@@ -30,8 +30,7 @@ class AskState(TypedDict, total=False):
     standalone_query: str
     history: list[Turn]
     input_guard: InputGuardResult
-    retrieved: list[RetrievalResult]
-    context: str
+    evidence: Evidence
     draft: AnswerDraft
     output_guard: OutputGuardResult
     answer: str

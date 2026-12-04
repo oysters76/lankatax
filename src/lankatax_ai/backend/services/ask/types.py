@@ -6,19 +6,19 @@ types, and the LangGraph implementation arrives through ``AskDeps``.
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 from collections.abc import Callable, Mapping
 from typing import Any, Protocol
 
 from lankatax_ai.backend.config import settings
-from lankatax_ai.backend.guardrails.rate_limiter import RateLimiter
 from lankatax_ai.backend.guardrails.types import GuardrailReason
 from lankatax_ai.backend.memory.types import ConversationStore
 from lankatax_ai.backend.rag.types import RetrievalResult
 from lankatax_ai.backend.services.ask import limits
 from lankatax_ai.backend.services.errors import ValidationError
 from lankatax_ai.backend.services.utils import require_range
-from lankatax_ai.backend.types import LlmProvider, SearchMode
+from lankatax_ai.backend.types import TEMPERATURE_RANGE, LlmProvider
 
 __all__ = [
     "AnswerGraph",
@@ -28,6 +28,7 @@ __all__ = [
     "AskRequest",
     "AskUsage",
     "Citation",
+    "RateLimiterPort",
 ]
 
 
@@ -37,8 +38,6 @@ class AskOptions:
 
     provider: LlmProvider = dataclasses.field(default_factory=lambda: settings.ask_llm_provider)
     top_k: int = dataclasses.field(default_factory=lambda: settings.ask_top_k)
-    mode: SearchMode = SearchMode.hybrid
-    rerank: bool = True
     memory_turns: int = dataclasses.field(default_factory=lambda: settings.ask_memory_turns)
     guard_input: bool = dataclasses.field(default_factory=lambda: settings.ask_guard_input)
     guard_output: bool = dataclasses.field(default_factory=lambda: settings.ask_guard_output)
@@ -46,9 +45,7 @@ class AskOptions:
     answer_max_tokens: int = dataclasses.field(
         default_factory=lambda: settings.ask_answer_max_tokens
     )
-    context_token_budget: int = dataclasses.field(
-        default_factory=lambda: settings.ask_context_token_budget
-    )
+    temperature: float = 0.0
 
     def __post_init__(self) -> None:
         require_range("Top-k", self.top_k, limits.MIN_TOP_K, limits.MAX_TOP_K)
@@ -57,8 +54,8 @@ class AskOptions:
             raise ValidationError("min_score must be between 0 and 1")
         if self.answer_max_tokens < 1:
             raise ValidationError("answer_max_tokens must be positive")
-        if self.context_token_budget < 1:
-            raise ValidationError("context_token_budget must be positive")
+        low, high = TEMPERATURE_RANGE[self.provider]
+        require_range("temperature", self.temperature, low, high)
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -82,6 +79,8 @@ class Citation:
     url: str | None
     snippet: str
     score: float
+    page_start: int | None = None
+    page_end: int | None = None
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -108,6 +107,12 @@ class AskOutcome:
     trace_url: str | None = None
 
 
+class RateLimiterPort(Protocol):
+    """Whatever enforces quotas for the ask service."""
+
+    async def check(self, key: str) -> None: ...
+
+
 class AnswerGraph(Protocol):
     """The orchestration port; the LangGraph adapter implements it."""
 
@@ -120,4 +125,5 @@ class AskDeps:
 
     graph_factory: Callable[[AskOptions], AnswerGraph]
     conversation_store: ConversationStore
-    rate_limiter: RateLimiter
+    rate_limiter: RateLimiterPort
+    slots: asyncio.Semaphore | None = None

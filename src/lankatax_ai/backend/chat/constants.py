@@ -34,8 +34,10 @@ REFUSAL_MESSAGES: dict[GuardrailReason, str] = {
 DEFAULT_REFUSAL = "I can't answer that from the available tax documents."
 
 STRICT_SUFFIX = (
-    "\n\nOnly state facts that appear in the retrieved context and cite each one. "
-    "If the context does not support an answer, say the documents do not cover it."
+    "\n\nOnly state facts that appear explicitly in the retrieved context and cite "
+    "each one. Headings, section titles and table-of-contents entries are not "
+    "evidence; do not infer requirements from them. If the context does not support "
+    "an answer, say the documents do not cover it."
 )
 
 HISTORY_CHAR_LIMIT = 4000

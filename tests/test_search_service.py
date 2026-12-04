@@ -201,6 +201,7 @@ async def test_include_context_builds_context_and_requests_embeddings():
     assert outcome.context is not None
     assert "APIT is calculated on monthly remuneration." in outcome.context
     assert retriever.calls[0]["include_embeddings"] is True
+    assert outcome.context.startswith("[1] [Source:")
 
 
 async def test_empty_query_is_rejected():
