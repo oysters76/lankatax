@@ -58,3 +58,7 @@ app.command()(search)
 app.command()(scrape)
 app.command()(ingest)
 app.command()(cache)
+
+
+if __name__ == "__main__":
+    app()
