@@ -1,67 +1,24 @@
-import asyncio
+"""Semantic cache administration through the API."""
+
+from __future__ import annotations
 
 import typer
-from rich.console import Console
-from rich.table import Table
+from rich import print as rprint
 
-from lankatax_ai.backend.db.session import async_session, dispose_engine
-from lankatax_ai.backend.rag.result_cache import PgResultCache
-
-console = Console()
+from lankatax_ai.cli.client import logged_in_client
+from lankatax_ai.cli.formatting import print_cache_stats
 
 
 def cache(
     stats: bool = typer.Option(False, "--stats", help="Show cache statistics"),
     clear: bool = typer.Option(False, "--clear", help="Flush all cached results"),
-):
+) -> None:
     """Manage the semantic query cache."""
+    client = logged_in_client()
     if stats:
-        _show_stats()
+        print_cache_stats(client.request("GET", "/api/v1/cache", auth=True))
     elif clear:
-        _clear_cache()
+        body = client.request("DELETE", "/api/v1/cache", auth=True)
+        rprint(f"[green]Cleared {body.get('deleted', 0)} cached entries.[/green]")
     else:
-        console.print("[dim]Use --stats or --clear.[/dim]")
-
-
-def _show_stats():
-    asyncio.run(_show_stats_async())
-
-
-async def _show_stats_async():
-    async with async_session() as session:
-        rc = PgResultCache(session)
-        stats = await rc.get_stats()
-    await dispose_engine()
-
-    if stats.total_entries == 0:
-        console.print("[yellow]Cache is empty.[/yellow]")
-        return
-
-    table = Table(title="Cache Statistics", show_lines=False, padding=(0, 2))
-    table.add_column("Metric", style="bold")
-    table.add_column("Value", justify="right")
-
-    table.add_row("Cached queries", f"[cyan]{stats.total_entries}[/cyan]")
-    table.add_row("Total hits", f"[green]{stats.total_hits}[/green]")
-    hit_color = "green" if stats.hit_rate >= 0.5 else "yellow" if stats.hit_rate >= 0.2 else "red"
-    table.add_row("Hit rate", f"[{hit_color}]{stats.hit_rate:.1%}[/{hit_color}]")
-    table.add_row("Oldest entry", f"[dim]{stats.oldest_entry_hours:.1f}h ago[/dim]")
-
-    console.print(table)
-
-
-def _clear_cache():
-    asyncio.run(_clear_cache_async())
-
-
-async def _clear_cache_async():
-    async with async_session() as session:
-        rc = PgResultCache(session)
-        count = await rc.clear()
-        await session.commit()
-    await dispose_engine()
-
-    if count == 0:
-        console.print("[dim]Cache was already empty.[/dim]")
-    else:
-        console.print(f"[green]Cleared {count} cached entries.[/green]")
+        rprint("[dim]Use --stats or --clear.[/dim]")
