@@ -18,9 +18,21 @@ jobs:
           python-version: "3.12"
           enable-cache: true
 
-      - run: uv sync --frozen
+      - run: uv sync --frozen --extra server
 
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy src/lankatax_ai/backend src/lankatax_ai/cli
       - run: uv run pytest -q
+
+      - name: Smoke-test the pip-installed CLI
+        run: |
+          uv build
+          uv venv /tmp/lankatax-cli --python 3.12
+          uv pip install --python /tmp/lankatax-cli/bin/python dist/lankatax_ai-0.1.0-py3-none-any.whl
+          /tmp/lankatax-cli/bin/lankatax --help
+          /tmp/lankatax-cli/bin/lankatax search --help
+          if uv pip freeze --python /tmp/lankatax-cli/bin/python | grep -iEq 'langchain|fastapi|pgvector|asyncpg|psycopg2|numpy|uvicorn|sqlalchemy|pdfplumber|hatchet'; then
+            echo 'CLI install pulled backend dependencies' >&2
+            exit 1
+          fi

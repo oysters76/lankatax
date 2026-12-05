@@ -22,7 +22,7 @@ COPY --chown=appuser:appuser pyproject.toml uv.lock README.md ./
 COPY --chown=appuser:appuser src ./src
 
 USER appuser
-RUN uv sync --frozen --no-dev
+RUN uv sync --frozen --no-dev --extra server
 
 COPY --chown=appuser:appuser prompts ./prompts
 COPY --chown=appuser:appuser alembic.ini ./
