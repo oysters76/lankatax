@@ -22,5 +22,5 @@ jobs:
 
       - run: uv run ruff check .
       - run: uv run ruff format --check .
-      - run: uv run mypy src/lankatax_ai/backend
+      - run: uv run mypy src/lankatax_ai/backend src/lankatax_ai/cli
       - run: uv run pytest -q
