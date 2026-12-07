@@ -1,0 +1,87 @@
+"use client";
+
+import { useState } from "react";
+import type { Turn } from "@/types/chat";
+import { CiteCard } from "./cite-card";
+
+function renderAnswer(content: string, onCiteClick: (n: number) => void): React.ReactNode[] {
+  const parts = content.split(/(\[\d+\])/g);
+  return parts.map((part, i) => {
+    const m = part.match(/^\[(\d+)\]$/);
+    if (m) {
+      const n = Number(m[1]);
+      return (
+        <button
+          key={i}
+          type="button"
+          onClick={() => onCiteClick(n)}
+          className="inline-flex items-center rounded bg-accent-amber/20 text-accent-amber px-1.5 py-0.5 font-mono text-xs align-baseline hover:bg-accent-amber/30 transition-colors"
+        >
+          [{n}]
+        </button>
+      );
+    }
+    return <span key={i}>{part}</span>;
+  });
+}
+
+export function ChatMessage({ turn }: { turn: Turn }) {
+  if (turn.role === "user") {
+    return (
+      <div className="flex justify-end animate-reveal">
+        <div className="max-w-xl liquid-pill rounded-2xl px-5 py-3.5">
+          <p className="text-sm sm:text-base text-ink-primary text-pretty whitespace-pre-wrap">
+            {turn.content}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return <AssistantMessage turn={turn} />;
+}
+
+function AssistantMessage({ turn }: { turn: Extract<Turn, { role: "assistant" }> }) {
+  const [highlighted, setHighlighted] = useState<number | null>(null);
+  const citations = turn.citations;
+
+  const handleCiteClick = (n: number) => {
+    setHighlighted(n);
+    window.setTimeout(() => setHighlighted(null), 900);
+  };
+
+  return (
+    <article className="liquid-panel rounded-2xl p-6 flex flex-col gap-4 animate-reveal">
+      {turn.refused ? (
+        <div className="flex flex-col gap-2">
+          <p className="text-sm sm:text-base text-ink-secondary text-pretty leading-relaxed whitespace-pre-wrap">
+            {turn.content}
+          </p>
+          {turn.reason && (
+            <span className="font-mono text-xs text-accent-crimson">{turn.reason}</span>
+          )}
+        </div>
+      ) : (
+        <p className="text-sm sm:text-base text-ink-primary text-pretty leading-relaxed whitespace-pre-wrap">
+          {renderAnswer(turn.content, handleCiteClick)}
+        </p>
+      )}
+
+      {!turn.refused && citations.length > 0 && (
+        <div className="flex flex-col gap-2.5 pt-4 border-t border-white/10">
+          <span className="font-mono text-xs text-accent-amber">CITATIONS ({citations.length})</span>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {citations.map((c, i) => (
+              <CiteCard
+                key={c.chunk_id}
+                citation={c}
+                index={i + 1}
+                highlighted={highlighted === i + 1}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+    </article>
+  );
+}
