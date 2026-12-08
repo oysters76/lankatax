@@ -44,10 +44,25 @@ services:
     env_file: .env
     environment: *app-environment
     ports:
-      - "8000:8000"
+      - "${LANKATAX_API_PORT:-8000}:8000"
     depends_on:
       migrate:
         condition: service_completed_successfully
+
+  # Standalone Next.js app: separate image and build context from the API, so
+  # it can start, be rebuilt, and be redeployed without touching the backend.
+  # The API origin is baked into the Next.js rewrites at image build time.
+  frontend:
+    profiles: ["app"]
+    image: lankatax-ai-frontend:local
+    build:
+      context: ./frontend
+      args:
+        LANKATAX_API_URL: ${LANKATAX_FRONTEND_API_URL:-http://api:8000}
+    environment:
+      LANKATAX_API_URL: ${LANKATAX_FRONTEND_API_URL:-http://api:8000}
+    ports:
+      - "${LANKATAX_FRONTEND_PORT:-3000}:3000"
 
   worker-pipeline:
     profiles: ["app"]
