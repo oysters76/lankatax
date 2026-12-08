@@ -18,6 +18,8 @@ _SETTINGS_DEFAULTS = {
     "LANGSMITH_PROJECT": "lankatax-test",
     "LANGSMITH_TRACING": "false",
     "LANGSMITH_ENDPOINT": "https://api.smith.langchain.com",
+    "LANKATAX_PROMPT_SOURCE": "local",
+    "LANKATAX_PROMPT_HUB_PREFIX": "",
 }
 for _name, _value in _SETTINGS_DEFAULTS.items():
     os.environ.setdefault(_name, _value)
