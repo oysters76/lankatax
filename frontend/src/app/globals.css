@@ -255,7 +255,8 @@
   .morph-up .home-hero-copy,
   .morph-up .home-starters,
   .morph-up .home-dock,
-  .morph-up .home-github {
+  .morph-up .home-github,
+  .morph-up .home-footer {
     transition:
       transform 520ms cubic-bezier(0.16, 1, 0.3, 1),
       opacity 340ms ease,
@@ -282,6 +283,10 @@
   }
   .morph-up.is-chat .home-github {
     opacity: 0;
+  }
+  .morph-up.is-chat .home-footer {
+    opacity: 0;
+    transform: translateY(12px);
   }
   .morph-up.is-chat .home-view {
     pointer-events: none;

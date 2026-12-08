@@ -99,11 +99,18 @@ export function App({ initialView }: { initialView: "home" | "chat" }) {
               <LandingHero onAsk={ask} pending={pending} />
             </main>
 
-            <footer className="max-w-5xl mx-auto w-full px-6 py-7 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-t border-white/10">
+            <footer className="home-footer max-w-5xl mx-auto w-full px-6 py-7 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-t border-white/10">
               <span className="font-mono text-xs text-ink-muted">Risira Nissanka</span>
               <span className="text-xs text-ink-secondary">
-                Informational Q&amp;A on public IRD rules only—not tax advice or filing. Verify at
-                eservices.ird.gov.lk.
+                Informational Q&amp;A on public IRD rules only—not tax advice or filing. Verify at{" "}
+                <a
+                  href="https://www.ird.gov.lk"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline decoration-ink-secondary/40 underline-offset-2 transition-colors hover:text-accent-ice"
+                >
+                  ird.gov.lk
+                </a>
               </span>
             </footer>
           </div>

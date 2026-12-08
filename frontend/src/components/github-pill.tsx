@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 export function GithubPill({ className }: { className?: string }) {
   return (
     <a
-      href="https://github.com/risiranissanka"
+      href="https://github.com/oysters76/lankatax"
       target="_blank"
       rel="noopener noreferrer"
       className={cn(

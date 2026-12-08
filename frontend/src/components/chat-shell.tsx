@@ -135,7 +135,17 @@ export function ChatShell({
               pending={pending}
               placeholder="Ask a follow-up about IRD rules, RAMIS, or tax slabs..."
             />
-            <p className="text-xs text-ink-muted text-center">Not tax advice · Verify at ird.gov.lk</p>
+            <p className="text-xs text-ink-muted text-right">
+              Not tax advice · Verify at{" "}
+              <a
+                href="https://www.ird.gov.lk"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline decoration-ink-muted/40 underline-offset-2 transition-colors hover:text-accent-ice"
+              >
+                ird.gov.lk
+              </a>
+            </p>
           </div>
         </div>
       </div>
