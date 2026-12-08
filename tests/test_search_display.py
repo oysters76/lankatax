@@ -1,11 +1,8 @@
 from __future__ import annotations
 
-from uuid import uuid4
-
 import pytest
 from rich.console import Console
 
-from lankatax_ai.backend.rag.types import RetrievalResult
 from lankatax_ai.cli.formatting import format_sources, print_sources
 
 pytestmark = pytest.mark.unit
@@ -13,25 +10,19 @@ pytestmark = pytest.mark.unit
 URL = "https://www.ird.gov.lk/en/APIT_Tax_Tables_2025.pdf"
 
 
-def _result(
-    *,
-    title: str | None = "APIT Tax Tables",
-    url: str | None = URL,
-) -> RetrievalResult:
-    metadata: dict[str, str] = {}
+def _result(*, title: str | None = "APIT Tax Tables", url: str | None = URL) -> dict[str, object]:
+    metadata: dict[str, object] = {}
     if title is not None:
         metadata["document_title"] = title
     if url is not None:
         metadata["from_url"] = url
-    return RetrievalResult(
-        chunk_id=uuid4(),
-        document_id=uuid4(),
-        content="APIT is calculated on monthly remuneration...",
-        score=0.87,
-        vector_score=0.8,
-        keyword_score=0.6,
-        metadata=metadata,
-    )
+    return {
+        "content": "APIT is calculated on monthly remuneration...",
+        "score": 0.87,
+        "vector_score": 0.8,
+        "keyword_score": 0.6,
+        "metadata": metadata,
+    }
 
 
 def _console(width: int = 80) -> Console:

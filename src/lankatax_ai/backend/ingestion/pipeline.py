@@ -1,35 +1,27 @@
 """Document ingestion: chunk, embed and store.
 
-The public functions here keep the signature the frozen CLI uses. New callers go
-through :mod:`lankatax_ai.backend.services.ingest`, which owns sessions and takes
-its collaborators from deps.
+The engine behind :mod:`lankatax_ai.backend.services.ingest` and the Hatchet
+ingest jobs. Each document is chunked, embedded and persisted atomically; a
+caller owns the session and collaborators and consumes the per-document
+:class:`~lankatax_ai.backend.ingestion.types.IngestBatch` stream.
 """
 
 import logging
 from collections.abc import AsyncGenerator
 from uuid import UUID
 
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from lankatax_ai.backend.db.models import Document
 from lankatax_ai.backend.ingestion.chunker import chunk_document
 from lankatax_ai.backend.ingestion.embedder import embed_chunks
-from lankatax_ai.backend.ingestion.store import IngestionStore
 from lankatax_ai.backend.ingestion.types import (
     ChunkConfig,
     DocumentEmbeddings,
     EmbeddingPolicy,
     IngestBatch,
     IngestionRepository,
-    IngestionResult,
-    IngestionStatus,
-    ProgressCallback,
 )
 
 logger = logging.getLogger(__name__)
-
-# Kept for callers that imported the old name.
-IngestionStatusRecord = IngestionStatus
 
 
 async def ingest_one(
@@ -132,95 +124,3 @@ async def ingest_batches(
             logger.exception("Failed to ingest doc %s", doc_id)
             await repo.rollback()
             yield IngestBatch(doc_id, str(doc_id), 0, 0, str(error))
-
-
-async def ingest_documents(
-    repo: IngestionRepository,
-    doc_ids: list[UUID],
-    config: ChunkConfig,
-    embeddings: DocumentEmbeddings,
-    policy: EmbeddingPolicy,
-    on_progress: ProgressCallback | None = None,
-    *,
-    max_tokens: int | None = None,
-) -> IngestionResult:
-    """Collect per-document batches into one result (legacy CLI path)."""
-    result = IngestionResult()
-    async for batch in ingest_batches(
-        repo,
-        doc_ids,
-        config,
-        embeddings,
-        policy,
-        max_tokens=max_tokens,
-    ):
-        if batch.error:
-            result.errors.append(f"{batch.document_id}: {batch.error}")
-            result.budget_exhausted = result.budget_exhausted or batch.budget_exhausted
-            if on_progress:
-                on_progress(batch.document_id, 0, batch.title, 0, batch.error)
-            continue
-
-        result.docs_processed += 1
-        result.chunks_created += batch.chunks_created
-        result.tokens_used += batch.tokens_used
-        if on_progress:
-            on_progress(
-                batch.document_id,
-                batch.chunks_created,
-                batch.title,
-                batch.tokens_used,
-                None,
-            )
-
-    logger.info(
-        "Ingestion complete — %d docs, %d chunks, %d tokens",
-        result.docs_processed,
-        result.chunks_created,
-        result.tokens_used,
-    )
-    return result
-
-
-async def ingest_document(
-    session: AsyncSession,
-    doc: Document,
-    config: ChunkConfig,
-    model: DocumentEmbeddings,
-    policy: EmbeddingPolicy,
-) -> tuple[int, int]:
-    """Ingest one already-loaded document. The caller owns the commit."""
-    chunk_count, tokens_used, _ = await ingest_one(
-        IngestionStore(session), doc, config, model, policy
-    )
-    return chunk_count, tokens_used
-
-
-async def ingest_pending(
-    session: AsyncSession,
-    config: ChunkConfig,
-    model: DocumentEmbeddings,
-    policy: EmbeddingPolicy,
-    on_progress: ProgressCallback | None = None,
-) -> IngestionResult:
-    repo = IngestionStore(session)
-    doc_ids = await repo.pending_document_ids()
-    logger.info("Found %d pending documents", len(doc_ids))
-    return await ingest_documents(repo, doc_ids, config, model, policy, on_progress)
-
-
-async def ingest_all(
-    session: AsyncSession,
-    config: ChunkConfig,
-    model: DocumentEmbeddings,
-    policy: EmbeddingPolicy,
-    on_progress: ProgressCallback | None = None,
-) -> IngestionResult:
-    repo = IngestionStore(session)
-    doc_ids = await repo.all_document_ids()
-    logger.info("Found %d total documents", len(doc_ids))
-    return await ingest_documents(repo, doc_ids, config, model, policy, on_progress)
-
-
-async def get_ingestion_status(session: AsyncSession) -> IngestionStatus:
-    return await IngestionStore(session).status()
