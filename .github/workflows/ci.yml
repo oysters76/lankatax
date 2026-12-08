@@ -44,5 +44,8 @@ jobs:
       - run: npm ci
 
       - run: npm run lint
+      # next-env.d.ts and the generated route types are not committed, so the
+      # typecheck needs `next typegen` to have run first.
+      - run: npx next typegen
       - run: npx tsc --noEmit
       - run: npm run build
