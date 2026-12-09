@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus } from "lucide-react";
+import { PanelLeftClose, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Conversation } from "@/types/chat";
 
@@ -22,17 +22,31 @@ export function ConversationList({
   activeId,
   onSelect,
   onNew,
+  onToggleSidebar,
 }: {
   conversations: Conversation[];
   activeId: string | null;
   onSelect: (id: string) => void;
   onNew: () => void;
+  onToggleSidebar?: () => void;
 }) {
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex items-center justify-between px-1">
+      <div className="flex items-center justify-between gap-2 px-1">
         <span className="font-display text-base font-bold text-ink-primary">LankaTax</span>
-        <span className="font-mono text-xs text-accent-amber">IRD Q&amp;A</span>
+        {onToggleSidebar && (
+          <button
+            type="button"
+            onClick={onToggleSidebar}
+            aria-label="Hide conversations"
+            aria-expanded
+            aria-controls="desktop-sidebar"
+            title="Hide conversations"
+            className="liquid-pill -mr-1 inline-flex shrink-0 items-center justify-center rounded-full p-1.5 text-ink-secondary hover:text-ink-primary transition-colors"
+          >
+            <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+          </button>
+        )}
       </div>
 
       <button
