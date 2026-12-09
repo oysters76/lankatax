@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from langchain_core.prompts import ChatPromptTemplate, PromptTemplate
@@ -600,3 +601,148 @@ def test_hub_pull_reuses_one_client_and_uses_the_sdk_cache(monkeypatch):
         ("owner/demo", False),
         ("owner/demo:latest", False),
     ]
+
+
+class _FakeResponse:
+    def __init__(self, body):
+        self._body = body
+
+    def json(self):
+        return self._body
+
+
+class _FakeHubClient:
+    """Just enough of the LangSmith client for sync tests."""
+
+    def __init__(self, *, exists=True, latest_template=None, tagged_template=None, tags=None):
+        self.exists = exists
+        self.latest_template = latest_template or _hub_template()
+        self.tagged_template = tagged_template
+        self.tags = [
+            {"tag_name": name, "commit_hash": commit_hash}
+            for name, commit_hash in (tags or {}).items()
+        ]
+        self.commit = SimpleNamespace(id="commit-uuid", commit_hash="latest-hash")
+        self.pushed: list[tuple[str, dict]] = []
+        self.requests: list[tuple[str, str, dict | None]] = []
+
+    def get_prompt(self, identifier: str):
+        return object() if self.exists else None
+
+    def list_prompt_commits(self, identifier: str, limit: int = 1):
+        return [self.commit]
+
+    def pull_prompt(self, identifier: str, *, skip_cache: bool = True):
+        if identifier.endswith(":v1") and self.tagged_template is not None:
+            return self.tagged_template
+        return self.latest_template
+
+    def push_prompt(self, identifier: str, **kwargs):
+        self.pushed.append((identifier, kwargs))
+        return "https://smith.langchain.com/prompts/demo"
+
+    def request_with_retries(self, method: str, path: str, json=None):
+        self.requests.append((method, path, json))
+        if method == "GET" and path.endswith("/tags"):
+            return _FakeResponse(self.tags)
+        return _FakeResponse({})
+
+
+def test_sync_creates_a_missing_prompt(prompts_dir: Path, monkeypatch: pytest.MonkeyPatch):
+    from lankatax_ai.backend.rag.prompts import sync_prompt_files
+
+    _write_prompt(prompts_dir)
+    _write_manifest(prompts_dir)
+    monkeypatch.setenv("LANKATAX_PROMPT_HUB_PREFIX", "owner")
+    hub = _FakeHubClient(exists=False)
+
+    results = sync_prompt_files(root=prompts_dir, client=hub)
+
+    assert [(r.prompt_id, r.version, r.action) for r in results] == [("demo", "v1", "created")]
+    identifier, kwargs = hub.pushed[0]
+    assert identifier == "owner/demo"
+    assert kwargs["commit_tags"] == "v1"
+    assert hub.requests == []
+
+
+def test_sync_tags_the_latest_commit_when_content_matches(
+    prompts_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    from lankatax_ai.backend.rag.prompts import sync_prompt_files
+
+    _write_prompt(prompts_dir)
+    _write_manifest(prompts_dir)
+    monkeypatch.setenv("LANKATAX_PROMPT_HUB_PREFIX", "owner")
+    hub = _FakeHubClient()
+
+    results = sync_prompt_files(root=prompts_dir, client=hub)
+
+    assert results[0].action == "tagged"
+    assert hub.pushed == []
+    assert hub.requests == [
+        ("GET", "/repos/owner/demo/tags", None),
+        (
+            "POST",
+            "/repos/owner/demo/tags",
+            {"tag_name": "v1", "commit_id": "commit-uuid"},
+        ),
+    ]
+
+
+def test_sync_is_idempotent_when_the_tag_matches(
+    prompts_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    from lankatax_ai.backend.rag.prompts import sync_prompt_files
+
+    _write_prompt(prompts_dir)
+    _write_manifest(prompts_dir)
+    monkeypatch.setenv("LANKATAX_PROMPT_HUB_PREFIX", "owner")
+    hub = _FakeHubClient(tags={"v1": "latest-hash"})
+
+    results = sync_prompt_files(root=prompts_dir, client=hub)
+
+    assert results[0].action == "unchanged"
+    assert hub.pushed == []
+    assert hub.requests == [("GET", "/repos/owner/demo/tags", None)]
+
+
+def test_sync_refuses_to_move_an_existing_tag(prompts_dir: Path, monkeypatch: pytest.MonkeyPatch):
+    from lankatax_ai.backend.rag.prompts import sync_prompt_files
+
+    _write_prompt(prompts_dir)
+    _write_manifest(prompts_dir)
+    monkeypatch.setenv("LANKATAX_PROMPT_HUB_PREFIX", "owner")
+    hub = _FakeHubClient(
+        latest_template=_hub_template("Question: {question}"),
+        tagged_template=_hub_template("Old: {question}"),
+        tags={"v1": "old-hash"},
+    )
+
+    with pytest.raises(PromptSourceError, match="already tagged"):
+        sync_prompt_files(root=prompts_dir, client=hub)
+
+    assert hub.pushed == []
+
+    dry = sync_prompt_files(root=prompts_dir, client=hub, dry_run=True)
+    assert dry[0].action == "conflict"
+    assert hub.pushed == []
+
+
+def test_sync_force_moves_an_existing_tag(prompts_dir: Path, monkeypatch: pytest.MonkeyPatch):
+    from lankatax_ai.backend.rag.prompts import sync_prompt_files
+
+    _write_prompt(prompts_dir)
+    _write_manifest(prompts_dir)
+    monkeypatch.setenv("LANKATAX_PROMPT_HUB_PREFIX", "owner")
+    hub = _FakeHubClient(
+        latest_template=_hub_template("Old latest: {question}"),
+        tagged_template=_hub_template("Old: {question}"),
+        tags={"v1": "old-hash"},
+    )
+
+    results = sync_prompt_files(root=prompts_dir, client=hub, force=True)
+
+    assert results[0].action == "updated"
+    assert hub.requests[0] == ("GET", "/repos/owner/demo/tags", None)
+    assert hub.requests[1] == ("DELETE", "/repos/owner/demo/tags/v1", None)
+    assert hub.pushed[0][1]["commit_tags"] == "v1"

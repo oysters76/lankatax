@@ -11,6 +11,7 @@ from lankatax_ai.cli.ask import ask
 from lankatax_ai.cli.cache import cache
 from lankatax_ai.cli.ingest import ingest
 from lankatax_ai.cli.login import login
+from lankatax_ai.cli.prompts import prompts_app
 from lankatax_ai.cli.scrape import scrape
 from lankatax_ai.cli.search import search
 
@@ -58,6 +59,7 @@ app.command()(search)
 app.command()(scrape)
 app.command()(ingest)
 app.command()(cache)
+app.add_typer(prompts_app, name="prompts")
 
 
 if __name__ == "__main__":

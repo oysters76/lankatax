@@ -398,3 +398,188 @@ def _build_prompt(payload: dict[str, Any], *, prompt_id: str, version: str, path
         source=PromptSource.local,
         path=path,
     )
+
+
+@dataclass(frozen=True)
+class PromptSyncResult:
+    """Outcome of syncing one local prompt version to LangSmith Hub."""
+
+    prompt_id: str
+    version: str
+    action: str
+    detail: str = ""
+
+
+def _local_versions(root: Path, prompt_id: str) -> list[str]:
+    directory = root / prompt_id
+    return sorted(p.stem for p in directory.glob("*.yaml") if p.name != _MANIFEST_NAME)
+
+
+def _local_prompt_ids(root: Path) -> list[str]:
+    return sorted(
+        path.name for path in root.iterdir() if path.is_dir() and (path / _MANIFEST_NAME).is_file()
+    )
+
+
+def _template_fingerprint(template: ChatPromptTemplate) -> str:
+    """Serialise a template for comparison, ignoring hub commit metadata."""
+    payload = dumpd(template)
+    if isinstance(payload, dict):
+        kwargs = payload.get("kwargs")
+        if isinstance(kwargs, dict):
+            kwargs.pop("metadata", None)
+    return json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
+
+
+def _hub_tags(client: Any, identifier: str) -> dict[str, str]:
+    rows = client.request_with_retries("GET", f"/repos/{identifier}/tags").json()
+    return {row["tag_name"]: row["commit_hash"] for row in rows}
+
+
+def _tag_commit(client: Any, identifier: str, commit_id: str, version: str) -> None:
+    client.request_with_retries(
+        "POST",
+        f"/repos/{identifier}/tags",
+        json={"tag_name": version, "commit_id": commit_id},
+    )
+
+
+def _delete_tag(client: Any, identifier: str, version: str) -> None:
+    client.request_with_retries("DELETE", f"/repos/{identifier}/tags/{version}")
+
+
+def _sync_one(
+    client: Any,
+    identifier: str,
+    local: Prompt,
+    payload: dict[str, Any],
+    *,
+    force: bool,
+    dry_run: bool,
+) -> PromptSyncResult:
+    version = local.version
+    description = payload.get("description")
+    repo_tags = payload.get("tags") or []
+    if not isinstance(repo_tags, list) or not all(isinstance(tag, str) for tag in repo_tags):
+        raise PromptFormatError(f"{local.path}: tags must be a list of strings")
+
+    template = local.template()
+    fingerprint = _template_fingerprint(template)
+    exists = client.get_prompt(identifier) is not None
+    if not exists:
+        if dry_run:
+            return PromptSyncResult(local.id, version, "would create")
+        client.push_prompt(
+            identifier,
+            object=template,
+            commit_tags=version,
+            description=description,
+            tags=repo_tags,
+        )
+        return PromptSyncResult(local.id, version, "created")
+
+    tags = _hub_tags(client, identifier)
+    tagged = version in tags
+    commits = list(client.list_prompt_commits(identifier, limit=1))
+    if not commits:
+        raise PromptSourceError(
+            f"{identifier} has no commits; delete the empty prompt in LangSmith and retry"
+        )
+    latest = commits[0]
+    latest_template = client.pull_prompt(identifier, skip_cache=True)
+    latest_matches = _template_fingerprint(latest_template) == fingerprint
+
+    if tagged:
+        if tags[version] == latest.commit_hash and latest_matches:
+            return PromptSyncResult(local.id, version, "unchanged")
+        if not force:
+            if dry_run:
+                return PromptSyncResult(
+                    local.id,
+                    version,
+                    "conflict",
+                    "tag exists with different content; pass --force to move it",
+                )
+            raise PromptSourceError(
+                f"{identifier}:{version} is already tagged at commit "
+                f"{tags[version][:12]} and differs from {local.path}; "
+                "bump the version file or pass --force"
+            )
+        if dry_run:
+            return PromptSyncResult(local.id, version, "would move tag")
+        _delete_tag(client, identifier, version)
+        if latest_matches:
+            _tag_commit(client, identifier, str(latest.id), version)
+            return PromptSyncResult(local.id, version, "retagged")
+        client.push_prompt(
+            identifier,
+            object=template,
+            commit_tags=version,
+            description=description,
+            tags=repo_tags,
+        )
+        return PromptSyncResult(local.id, version, "updated")
+
+    if latest_matches:
+        if dry_run:
+            return PromptSyncResult(local.id, version, "would tag")
+        _tag_commit(client, identifier, str(latest.id), version)
+        return PromptSyncResult(local.id, version, "tagged")
+
+    if dry_run:
+        return PromptSyncResult(local.id, version, "would commit")
+    client.push_prompt(
+        identifier,
+        object=template,
+        commit_tags=version,
+        description=description,
+        tags=repo_tags,
+    )
+    return PromptSyncResult(local.id, version, "committed")
+
+
+def sync_prompt_files(
+    *,
+    prompt_ids: list[str] | None = None,
+    force: bool = False,
+    dry_run: bool = False,
+    client: Any | None = None,
+    root: Path | None = None,
+) -> list[PromptSyncResult]:
+    """Push every local prompt version to LangSmith Hub and pin its version tag.
+
+    Existing version tags are immutable unless ``force`` is set. Without
+    ``force`` a changed file whose tag already points at another commit is an
+    error, so released prompts cannot drift silently.
+    """
+    base = root or prompts_root()
+    prefix = (_setting("LANKATAX_PROMPT_HUB_PREFIX", "prompt_hub_prefix") or "").strip().rstrip("/")
+    if not prefix:
+        raise PromptSourceError(
+            "LANKATAX_PROMPT_HUB_PREFIX must be set (for example 'owner' or "
+            "'owner/project') when syncing prompts to the hub"
+        )
+
+    selected = list(prompt_ids) if prompt_ids else _local_prompt_ids(base)
+    missing = [prompt_id for prompt_id in selected if not (base / prompt_id).is_dir()]
+    if missing:
+        raise PromptNotFound(f"Prompts not found under {base}: {missing}")
+
+    hub = client or _hub_client_instance()
+    results: list[PromptSyncResult] = []
+    for prompt_id in selected:
+        for version in _local_versions(base, prompt_id):
+            path = base / prompt_id / f"{version}.yaml"
+            payload = _read_yaml(path)
+            local = _build_prompt(payload, prompt_id=prompt_id, version=version, path=path)
+            results.append(
+                _sync_one(
+                    hub,
+                    f"{prefix}/{prompt_id}",
+                    local,
+                    payload,
+                    force=force,
+                    dry_run=dry_run,
+                )
+            )
+    return results
