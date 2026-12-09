@@ -195,6 +195,7 @@ def _ask_state(**overrides: Any) -> dict[str, Any]:
                 "When is PAYE due?",
                 "How do I file PAYE?",
             ],
+            conversation_title="PAYE withholding rules",
         ),
         "evidence": Evidence((_result(),)),
         "timings": {"answer": 3},
@@ -570,6 +571,7 @@ def test_ask_is_public_and_returns_an_answer_with_citations(
     assert body["usage"]["llm_calls"] == 2
     assert body["usage"]["retrieved_chunks"] == 1
     assert body["follow_up_questions"] == ["When is PAYE due?", "How do I file PAYE?"]
+    assert body["conversation_title"] == "PAYE withholding rules"
     assert body["conversation_id"]
     assert body["links"]["self"]["href"].endswith(ASK_URL)
     assert body["links"]["search"]["method"] == "POST"
@@ -596,6 +598,7 @@ def test_ask_refusal_is_a_200_with_a_reason() -> None:
     assert body["reason"] == "off_topic"
     assert body["citations"] == []
     assert body["follow_up_questions"] == []
+    assert body["conversation_title"] == ""
 
 
 def test_ask_rejects_a_blank_question(client: TestClient) -> None:

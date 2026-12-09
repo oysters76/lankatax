@@ -30,5 +30,6 @@ export interface AskResponse {
   usage: AskUsage;
   timings: Record<string, number>;
   follow_up_questions: string[];
+  conversation_title: string;
   links?: Record<string, unknown>;
 }

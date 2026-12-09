@@ -79,7 +79,11 @@ export function App({ initialView }: { initialView: "home" | "chat" }) {
         setTurns(final);
         setActiveId(res.conversation_id);
         store.saveTurns(res.conversation_id, final);
-        store.upsert({ id: res.conversation_id, title: titleFrom(q), updatedAt: Date.now() });
+        store.upsert({
+          id: res.conversation_id,
+          title: res.conversation_title || titleFrom(q),
+          updatedAt: Date.now(),
+        });
       } catch (e) {
         setError(e instanceof Error ? e.message : "Something went wrong. Please try again.");
       } finally {

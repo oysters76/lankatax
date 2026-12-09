@@ -22,6 +22,10 @@ class AnswerDraft(BaseModel):
             "empty when the context is insufficient"
         ),
     )
+    conversation_title: str = Field(
+        default="",
+        description="Short title for the conversation, in the answer's language",
+    )
 
 
 class CondensedQuestion(BaseModel):

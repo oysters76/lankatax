@@ -39,6 +39,7 @@ _CITATION_RE = re.compile(r"\[(\d+)\]")
 _ANONYMOUS = "anonymous"
 _MAX_FOLLOW_UPS = 3
 _MAX_FOLLOW_UP_CHARS = 120
+_MAX_TITLE_CHARS = 80
 
 
 async def ask(request: AskRequest, *, deps: AskDeps) -> AskOutcome:
@@ -152,6 +153,7 @@ async def ask(request: AskRequest, *, deps: AskDeps) -> AskOutcome:
         ),
         timings=dict(state.get("timings") or {}),
         follow_up_questions=_follow_up_questions(state.get("draft"), refused=refused),
+        conversation_title=_conversation_title(state.get("draft"), refused=refused),
     )
 
     if not refused:
@@ -198,6 +200,21 @@ def _follow_up_questions(draft: object, *, refused: bool) -> tuple[str, ...]:
             break
 
     return tuple(questions)
+
+
+def _conversation_title(draft: object, *, refused: bool) -> str:
+    """Return a short, single-line conversation title, or an empty string."""
+    if refused or draft is None:
+        return ""
+
+    raw = getattr(draft, "conversation_title", "")
+    if not isinstance(raw, str):
+        return ""
+
+    title = " ".join(raw.split())
+    if len(title) >= 2 and title[0] == title[-1] and title[0] in "\"'":
+        title = title[1:-1].strip()
+    return title[:_MAX_TITLE_CHARS].rstrip()
 
 
 def _resolve_citations(

@@ -32,6 +32,9 @@ messages:
         its citations, write them in the answer's language, and do not introduce
         facts that are not in the context. Leave the list empty when
         `insufficient_context` is true.
+      - Also propose a short conversation title (three to eight words) that names
+        the topic of the question, in the answer's language, without quotation
+        marks. Leave it empty when `insufficient_context` is true.
   - role: human
     content: |
       Conversation so far:

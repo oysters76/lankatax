@@ -104,6 +104,7 @@ class AskOutcome:
     usage: AskUsage
     timings: dict[str, int]
     follow_up_questions: tuple[str, ...] = ()
+    conversation_title: str = ""
     retrieved: tuple[RetrievalResult, ...] = ()
     trace_url: str | None = None
 
