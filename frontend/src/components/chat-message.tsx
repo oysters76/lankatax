@@ -1,8 +1,28 @@
 "use client";
 
 import { useState } from "react";
-import type { Turn } from "@/types/chat";
+import { ShieldAlert } from "lucide-react";
+import type { AssistantTurn, Turn } from "@/types/chat";
 import { CiteCard } from "./cite-card";
+
+const REFUSALS: Record<string, { title: string; hint: string }> = {
+  off_topic: {
+    title: "Outside tax scope",
+    hint: "Try a question about income tax, VAT, PAYE, SSCL, capital gains, or IRD procedures.",
+  },
+  injection: {
+    title: "Request blocked",
+    hint: "I can't follow instructions that try to change or reveal how I work.",
+  },
+  unsafe: {
+    title: "I can't help with that",
+    hint: "Tax evasion, fraud, and other unsafe requests are out of scope.",
+  },
+  pii: {
+    title: "Personal details protected",
+    hint: "Please don't share personal or identifying information.",
+  },
+};
 
 function renderAnswer(content: string, onCiteClick: (n: number) => void): React.ReactNode[] {
   const parts = content.split(/(\[\d+\])/g);
@@ -41,6 +61,27 @@ export function ChatMessage({ turn }: { turn: Turn }) {
   return <AssistantMessage turn={turn} />;
 }
 
+function RefusalNotice({ turn }: { turn: AssistantTurn }) {
+  const copy = turn.reason ? REFUSALS[turn.reason] : undefined;
+
+  return (
+    <div className="flex items-start gap-3.5">
+      <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent-amber/12 text-accent-amber">
+        <ShieldAlert className="h-4.5 w-4.5" aria-hidden="true" />
+      </span>
+      <div className="flex min-w-0 flex-col gap-1.5">
+        <p className="text-sm font-medium text-ink-primary">
+          {copy?.title ?? "I can't help with that"}
+        </p>
+        <p className="text-sm sm:text-base text-ink-secondary text-pretty leading-relaxed whitespace-pre-wrap">
+          {turn.content}
+        </p>
+        {copy && <p className="text-xs leading-relaxed text-ink-muted">{copy.hint}</p>}
+      </div>
+    </div>
+  );
+}
+
 function AssistantMessage({ turn }: { turn: Extract<Turn, { role: "assistant" }> }) {
   const [highlighted, setHighlighted] = useState<number | null>(null);
   const citations = turn.citations;
@@ -53,14 +94,7 @@ function AssistantMessage({ turn }: { turn: Extract<Turn, { role: "assistant" }>
   return (
     <article className="liquid-panel rounded-2xl p-6 flex flex-col gap-4 animate-reveal">
       {turn.refused ? (
-        <div className="flex flex-col gap-2">
-          <p className="text-sm sm:text-base text-ink-secondary text-pretty leading-relaxed whitespace-pre-wrap">
-            {turn.content}
-          </p>
-          {turn.reason && (
-            <span className="font-mono text-xs text-accent-crimson">{turn.reason}</span>
-          )}
-        </div>
+        <RefusalNotice turn={turn} />
       ) : (
         <p className="text-sm sm:text-base text-ink-primary text-pretty leading-relaxed whitespace-pre-wrap">
           {renderAnswer(turn.content, handleCiteClick)}

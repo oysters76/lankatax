@@ -1,6 +1,8 @@
 "use client";
 
-import { Menu } from "lucide-react";
+import { useSyncExternalStore } from "react";
+import { Menu, PanelLeftOpen } from "lucide-react";
+import { cn } from "@/lib/utils";
 import {
   Sheet,
   SheetContent,
@@ -14,6 +16,33 @@ import { CommandPill } from "./command-pill";
 import { ConversationList } from "./conversation-sidebar";
 import { EmberStatus } from "./ember-status";
 import { GithubPill } from "./github-pill";
+
+const SIDEBAR_KEY = "lankatax:sidebar-collapsed";
+const sidebarListeners = new Set<() => void>();
+
+function getSidebarSnapshot(): boolean {
+  try {
+    return window.localStorage.getItem(SIDEBAR_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function subscribeSidebar(callback: () => void): () => void {
+  sidebarListeners.add(callback);
+  return () => {
+    sidebarListeners.delete(callback);
+  };
+}
+
+function writeSidebarCollapsed(collapsed: boolean): void {
+  try {
+    window.localStorage.setItem(SIDEBAR_KEY, collapsed ? "1" : "0");
+  } catch {
+    // storage unavailable — non-fatal
+  }
+  sidebarListeners.forEach((callback) => callback());
+}
 
 const FOLLOWUPS = [
   "What bank documents should I keep?",
@@ -42,23 +71,53 @@ export function ChatShell({
   onSelectConversation: (id: string) => void;
   onNewConversation: () => void;
 }) {
-  const list = (
-    <ConversationList
-      conversations={conversations}
-      activeId={activeId}
-      onSelect={onSelectConversation}
-      onNew={onNewConversation}
-    />
+  const listProps = {
+    conversations,
+    activeId,
+    onSelect: onSelectConversation,
+    onNew: onNewConversation,
+  };
+
+  const sidebarCollapsed = useSyncExternalStore(
+    subscribeSidebar,
+    getSidebarSnapshot,
+    () => false,
   );
+
+  const toggleSidebar = () => {
+    writeSidebarCollapsed(!sidebarCollapsed);
+  };
 
   return (
     <div className="flex h-full w-full">
       {/* Desktop sidebar */}
-      <aside className="hidden md:flex w-72 shrink-0 border-r border-white/10 liquid-panel flex-col justify-between p-4 gap-5">
-        {list}
-        <div className="pt-3 border-t border-white/10 px-2">
-          <span className="font-mono text-xs text-ink-muted">Read-only IRD retrieval</span>
-        </div>
+      <aside
+        id="desktop-sidebar"
+        aria-label="Conversations"
+        className={cn(
+          "hidden md:flex shrink-0 flex-col overflow-hidden liquid-panel border-white/10 border-r transition-[width] duration-200 ease-out",
+          sidebarCollapsed ? "w-14" : "w-72",
+        )}
+      >
+        {sidebarCollapsed ? (
+          <div className="flex justify-center pt-4">
+            <button
+              type="button"
+              onClick={toggleSidebar}
+              aria-label="Show conversations"
+              aria-expanded={false}
+              aria-controls="desktop-sidebar"
+              title="Show conversations"
+              className="liquid-pill inline-flex items-center justify-center rounded-full p-1.5 text-ink-secondary hover:text-ink-primary transition-colors"
+            >
+              <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        ) : (
+          <div className="flex w-72 shrink-0 flex-col p-4">
+            <ConversationList {...listProps} onToggleSidebar={toggleSidebar} />
+          </div>
+        )}
       </aside>
 
       {/* Main column */}
@@ -77,14 +136,11 @@ export function ChatShell({
                     <span>Conversations</span>
                   </button>
                 </SheetTrigger>
-                <SheetContent side="left" className="p-4 flex flex-col justify-between gap-5">
+                <SheetContent side="left" className="p-4 flex flex-col gap-5">
                   <SheetHeader className="sr-only">
                     <SheetTitle>Conversations</SheetTitle>
                   </SheetHeader>
-                  {list}
-                  <div className="pt-3 border-t border-white/10 px-2">
-                    <span className="font-mono text-xs text-ink-muted">Read-only IRD retrieval</span>
-                  </div>
+                  <ConversationList {...listProps} />
                 </SheetContent>
               </Sheet>
             </div>

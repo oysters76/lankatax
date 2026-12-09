@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { askQuestion } from "@/lib/api";
 import { useConversationStore } from "@/hooks/use-conversation-store";
@@ -23,8 +23,34 @@ export function App({ initialView }: { initialView: "home" | "chat" }) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [restoredSession, setRestoredSession] = useState(false);
+  const restoreChecked = useRef(false);
+  const { conversations, loadTurns } = store;
 
-  const showMorph = initialView === "home";
+  useEffect(() => {
+    if (restoreChecked.current || conversations.length === 0) return;
+    restoreChecked.current = true;
+
+    let latest = conversations[0];
+    let history = loadTurns(latest.id);
+    if (history.length === 0) {
+      for (const conversation of conversations.slice(1)) {
+        const saved = loadTurns(conversation.id);
+        if (saved.length > 0) {
+          latest = conversation;
+          history = saved;
+          break;
+        }
+      }
+    }
+
+    setActiveId(latest.id);
+    setTurns(history);
+    setRestoredSession(true);
+    setIsChat(true);
+  }, [conversations, loadTurns]);
+
+  const showMorph = initialView === "home" && !restoredSession;
 
   const ask = useCallback(
     async (question: string) => {
