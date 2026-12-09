@@ -103,6 +103,7 @@ class AskOutcome:
     reason: GuardrailReason | None
     usage: AskUsage
     timings: dict[str, int]
+    follow_up_questions: tuple[str, ...] = ()
     retrieved: tuple[RetrievalResult, ...] = ()
     trace_url: str | None = None
 

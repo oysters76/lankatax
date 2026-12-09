@@ -37,6 +37,8 @@ logger = logging.getLogger(__name__)
 
 _CITATION_RE = re.compile(r"\[(\d+)\]")
 _ANONYMOUS = "anonymous"
+_MAX_FOLLOW_UPS = 3
+_MAX_FOLLOW_UP_CHARS = 120
 
 
 async def ask(request: AskRequest, *, deps: AskDeps) -> AskOutcome:
@@ -149,6 +151,7 @@ async def ask(request: AskRequest, *, deps: AskDeps) -> AskOutcome:
             retrieved_chunks=len(retrieved),
         ),
         timings=dict(state.get("timings") or {}),
+        follow_up_questions=_follow_up_questions(state.get("draft"), refused=refused),
     )
 
     if not refused:
@@ -167,6 +170,34 @@ async def ask(request: AskRequest, *, deps: AskDeps) -> AskOutcome:
 
     record_ask(outcome)
     return outcome
+
+
+def _follow_up_questions(draft: object, *, refused: bool) -> tuple[str, ...]:
+    """Keep at most three distinct, reasonably short follow-up questions."""
+    if refused or draft is None:
+        return ()
+
+    raw = getattr(draft, "follow_up_questions", None)
+    if not isinstance(raw, (list, tuple)):
+        return ()
+
+    questions: list[str] = []
+    seen: set[str] = set()
+    for item in raw:
+        if not isinstance(item, str):
+            continue
+        question = " ".join(item.split())
+        if not question or len(question) > _MAX_FOLLOW_UP_CHARS:
+            continue
+        key = question.casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        questions.append(question)
+        if len(questions) == _MAX_FOLLOW_UPS:
+            break
+
+    return tuple(questions)
 
 
 def _resolve_citations(

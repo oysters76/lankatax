@@ -73,6 +73,7 @@ export function App({ initialView }: { initialView: "home" | "chat" }) {
           citations: res.citations,
           refused: res.refused,
           reason: res.reason,
+          followUpQuestions: res.follow_up_questions,
         };
         const final: Turn[] = [...nextTurns, assistantTurn];
         setTurns(final);

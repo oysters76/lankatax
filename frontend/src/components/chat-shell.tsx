@@ -78,6 +78,14 @@ export function ChatShell({
     onNew: onNewConversation,
   };
 
+  let followUps: readonly string[] = FOLLOWUPS;
+  for (let i = turns.length - 1; i >= 0; i -= 1) {
+    const turn = turns[i];
+    if (turn.role !== "assistant") continue;
+    followUps = turn.followUpQuestions?.length ? turn.followUpQuestions : FOLLOWUPS;
+    break;
+  }
+
   const sidebarCollapsed = useSyncExternalStore(
     subscribeSidebar,
     getSidebarSnapshot,
@@ -169,7 +177,7 @@ export function ChatShell({
               role="group"
               aria-label="Follow-up questions"
             >
-              {FOLLOWUPS.map((q) => (
+              {followUps.map((q) => (
                 <button
                   key={q}
                   type="button"

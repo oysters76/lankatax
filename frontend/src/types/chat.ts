@@ -13,6 +13,7 @@ export interface AssistantTurn {
   citations: Citation[];
   refused: boolean;
   reason: string | null;
+  followUpQuestions?: string[];
 }
 
 export type Turn = UserTurn | AssistantTurn;

@@ -29,5 +29,6 @@ export interface AskResponse {
   citations: Citation[];
   usage: AskUsage;
   timings: Record<string, number>;
+  follow_up_questions: string[];
   links?: Record<string, unknown>;
 }

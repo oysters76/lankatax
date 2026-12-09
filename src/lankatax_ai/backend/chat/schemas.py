@@ -15,6 +15,13 @@ class AnswerDraft(BaseModel):
         default=False,
         description="True when the context does not contain the answer",
     )
+    follow_up_questions: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Two or three questions the user might ask next about the same topic; "
+            "empty when the context is insufficient"
+        ),
+    )
 
 
 class CondensedQuestion(BaseModel):
