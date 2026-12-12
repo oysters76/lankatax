@@ -97,6 +97,15 @@ def test_focused_excerpt_respects_the_limit() -> None:
     assert result.truncated is True
 
 
+def test_keeps_a_figure_that_starts_at_the_cut() -> None:
+    text = "Personal relief for residents is Rs. 1,800,000/- and is not available for gains."
+
+    result = make_snippet(text, limit=40)
+
+    assert result.text == "Personal relief for residents is Rs. 1,800,000/-"
+    assert result.truncated is True
+
+
 def test_rejects_non_positive_limit() -> None:
     with pytest.raises(ValueError):
         make_snippet("text", limit=0)

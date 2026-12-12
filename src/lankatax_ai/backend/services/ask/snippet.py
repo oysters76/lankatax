@@ -13,6 +13,7 @@ import re
 __all__ = ["DEFAULT_LIMIT", "Snippet", "make_snippet"]
 
 DEFAULT_LIMIT = 200
+_MAX_VALUE_OVERFLOW = 24
 
 _WHITESPACE = re.compile(r"\s+")
 _WORD = re.compile(r"\w+", re.UNICODE)
@@ -120,7 +121,11 @@ def _normalise(text: str) -> str:
 
 
 def _truncate(text: str, limit: int) -> tuple[str, bool]:
-    """Cut ``text`` to ``limit`` without splitting a word; prefer a sentence."""
+    """Cut ``text`` to ``limit`` without splitting a word; prefer a sentence.
+
+    When the cut lands right before a figure ("... is Rs. | 1,800,000"), the
+    figure is kept: trailing off inside a value reads as if it were missing.
+    """
     if len(text) <= limit:
         return text, False
 
@@ -135,6 +140,9 @@ def _truncate(text: str, limit: int) -> tuple[str, bool]:
     window = text[:limit]
     space = window.rfind(" ")
     if space >= limit // 3:
+        value = text[space + 1 :].split(" ", 1)[0]
+        if value[:1].isdigit() and len(value) <= _MAX_VALUE_OVERFLOW:
+            return text[: space + 1 + len(value)].rstrip(), True
         return window[:space].rstrip(" ,;:-–—"), True
     return window.rstrip(), True
 
