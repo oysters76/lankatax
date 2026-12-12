@@ -335,3 +335,5 @@ class AskResponse(Hypermedia):
     citations: list[CitationSchema] = Field(default_factory=list)
     usage: AskUsageSchema
     timings: dict[str, int] = Field(default_factory=dict)
+    follow_up_questions: list[str] = Field(default_factory=list)
+    conversation_title: str = ""

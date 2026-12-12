@@ -50,6 +50,8 @@ def _response(request: Request, outcome: AskOutcome) -> AskResponse:
             retrieved_chunks=outcome.usage.retrieved_chunks,
         ),
         timings=outcome.timings,
+        follow_up_questions=list(outcome.follow_up_questions),
+        conversation_title=outcome.conversation_title,
         links={
             "self": link(request, "ask", method="POST", title="Ask a tax question"),
             "search": link(request, "search", method="POST", title="Search the tax corpus"),

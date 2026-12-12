@@ -37,6 +37,9 @@ logger = logging.getLogger(__name__)
 
 _CITATION_RE = re.compile(r"\[(\d+)\]")
 _ANONYMOUS = "anonymous"
+_MAX_FOLLOW_UPS = 3
+_MAX_FOLLOW_UP_CHARS = 120
+_MAX_TITLE_CHARS = 80
 
 
 async def ask(request: AskRequest, *, deps: AskDeps) -> AskOutcome:
@@ -149,6 +152,8 @@ async def ask(request: AskRequest, *, deps: AskDeps) -> AskOutcome:
             retrieved_chunks=len(retrieved),
         ),
         timings=dict(state.get("timings") or {}),
+        follow_up_questions=_follow_up_questions(state.get("draft"), refused=refused),
+        conversation_title=_conversation_title(state.get("draft"), refused=refused),
     )
 
     if not refused:
@@ -167,6 +172,49 @@ async def ask(request: AskRequest, *, deps: AskDeps) -> AskOutcome:
 
     record_ask(outcome)
     return outcome
+
+
+def _follow_up_questions(draft: object, *, refused: bool) -> tuple[str, ...]:
+    """Keep at most three distinct, reasonably short follow-up questions."""
+    if refused or draft is None:
+        return ()
+
+    raw = getattr(draft, "follow_up_questions", None)
+    if not isinstance(raw, (list, tuple)):
+        return ()
+
+    questions: list[str] = []
+    seen: set[str] = set()
+    for item in raw:
+        if not isinstance(item, str):
+            continue
+        question = " ".join(item.split())
+        if not question or len(question) > _MAX_FOLLOW_UP_CHARS:
+            continue
+        key = question.casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        questions.append(question)
+        if len(questions) == _MAX_FOLLOW_UPS:
+            break
+
+    return tuple(questions)
+
+
+def _conversation_title(draft: object, *, refused: bool) -> str:
+    """Return a short, single-line conversation title, or an empty string."""
+    if refused or draft is None:
+        return ""
+
+    raw = getattr(draft, "conversation_title", "")
+    if not isinstance(raw, str):
+        return ""
+
+    title = " ".join(raw.split())
+    if len(title) >= 2 and title[0] == title[-1] and title[0] in "\"'":
+        title = title[1:-1].strip()
+    return title[:_MAX_TITLE_CHARS].rstrip()
 
 
 def _resolve_citations(

@@ -126,6 +126,8 @@ async def test_refusal_is_not_persisted():
     assert outcome.refused is True
     assert outcome.reason is GuardrailReason.off_topic
     assert outcome.citations == ()
+    assert outcome.follow_up_questions == ()
+    assert outcome.conversation_title == ""
     assert await store.load(outcome.conversation_id, limit=10, owner="anonymous") == []
 
 
@@ -240,6 +242,48 @@ async def test_citations_come_from_the_answer_text_not_the_draft_declaration():
 
     assert len(outcome.citations) == 1
     assert outcome.citations[0].chunk_id == str(first.chunk_id)
+
+
+async def test_follow_up_questions_are_cleaned_deduped_and_limited():
+    graph = _FakeGraph(
+        _answer_state(
+            draft=AnswerDraft(
+                answer="Employers withhold it monthly [1].",
+                follow_up_questions=[
+                    "  When   is PAYE due? ",
+                    "when is paye due?",
+                    "",
+                    "x" * 121,
+                    "How do I file PAYE?",
+                    "What records must I keep?",
+                    "A fourth question?",
+                ],
+            )
+        )
+    )
+
+    outcome = await ask(AskRequest(question="How is PAYE withheld?"), deps=_deps(graph))
+
+    assert outcome.follow_up_questions == (
+        "When is PAYE due?",
+        "How do I file PAYE?",
+        "What records must I keep?",
+    )
+
+
+async def test_conversation_title_is_cleaned_and_unquoted():
+    graph = _FakeGraph(
+        _answer_state(
+            draft=AnswerDraft(
+                answer="Employers withhold it monthly [1].",
+                conversation_title='  "PAYE   withholding rules"  ',
+            )
+        )
+    )
+
+    outcome = await ask(AskRequest(question="How is PAYE withheld?"), deps=_deps(graph))
+
+    assert outcome.conversation_title == "PAYE withholding rules"
 
 
 async def test_answer_markers_are_renumbered_to_match_the_citation_list():
