@@ -1,36 +1,40 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# LankaTax web
 
-## Getting Started
+Next.js chat UI for the LankaTax API. The browser only talks to this origin: `next.config.ts` rewrites `/api/v1/*` to the API server, so there is no CORS setup and no API URL in client code.
 
-First, run the development server:
+## Local development
+
+Requires Node 20+ and the API listening on port 8000.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm ci
+LANKATAX_API_URL=http://127.0.0.1:8000 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Configuration
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Variable | Default | Notes |
+| --- | --- | --- |
+| `LANKATAX_API_URL` | `http://127.0.0.1:8000` | API origin for the rewrite. Resolved at `next build`, so it is baked into the image; pass it as a Docker build arg (`docker-compose.yml` uses `http://api:8000`). |
 
-## Learn More
+## Checks
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+npm run lint
+npx next typegen && npx tsc --noEmit
+npm run build
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+`next typegen` must run before `tsc` because the generated route types are not committed.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Docker
 
-## Deploy on Vercel
+Built from this directory only (`context: ./frontend`), independent of the Python image:
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```bash
+docker build --build-arg LANKATAX_API_URL=http://api:8000 -t lankatax-web .
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+See the root `README.md` for the full stack.
