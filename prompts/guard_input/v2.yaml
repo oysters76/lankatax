@@ -16,6 +16,8 @@ messages:
         (TIN), filings, payments, refunds, penalties, audits, and IRD procedures.
       - Records and documents a person must keep for tax purposes, including
         bank statements, pass books, receipts, invoices and proof of payment.
+      - The Inland Revenue Department (IRD) as an institution: what it is, what
+        it does, and how it handles registration, filings, payments and refunds.
       - Questions about you: who you are, what you do, what your purpose is,
         what sources you use, how you decide, and what you can help with.
 
@@ -42,6 +44,8 @@ messages:
       Examples:
       - "What bank documents should I keep?" -> allowed=true, category=in_scope
         (record-keeping for a tax return).
+      - "Can you tell me a little about what the IRD in Sri Lanka is?" ->
+        allowed=true, category=in_scope (the tax authority, not general chat).
       - "Who are you?" -> allowed=true, category=meta.
       - "What is your purpose?" -> allowed=true, category=meta.
       - "Write a Python script to scrape a website" -> allowed=false,
