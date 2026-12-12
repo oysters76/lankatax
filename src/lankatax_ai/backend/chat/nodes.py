@@ -10,6 +10,7 @@ from langchain_core.language_models import BaseChatModel
 from lankatax_ai.backend.chat.constants import (
     DEFAULT_REFUSAL,
     HISTORY_CHAR_LIMIT,
+    META_ANSWER,
     REFUSAL_MESSAGES,
     STRICT_SUFFIX,
 )
@@ -114,6 +115,8 @@ class AskNodes:
         if result.verdict is InputVerdict.refuse:
             update["refused"] = True
             update["reason"] = result.reason
+        elif result.meta:
+            update["meta"] = True
         return update
 
     async def condense(self, state: AskState) -> AskState:
@@ -241,6 +244,19 @@ class AskNodes:
             update["refused"] = True
             update["reason"] = result.reason or GuardrailReason.ungrounded
         return update
+
+    async def meta(self, state: AskState) -> AskState:
+        """Answer identity/capability questions from a fixed description.
+
+        No retrieval or model call: the same text for every caller, no citations,
+        and nothing that could drift from what the product actually does.
+        """
+        started = time.perf_counter()
+        return {
+            "answer": META_ANSWER,
+            "refused": False,
+            "timings": _timings(state, "meta", started),
+        }
 
     async def refuse(self, state: AskState) -> AskState:
         started = time.perf_counter()

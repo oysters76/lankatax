@@ -17,7 +17,11 @@ __all__ = ["build_ask_graph"]
 
 
 def _after_input(state: AskState) -> str:
-    return "refuse" if state.get("refused") else "condense"
+    if state.get("refused"):
+        return "refuse"
+    if state.get("meta"):
+        return "meta"
+    return "condense"
 
 
 def _after_assess(state: AskState) -> str:
@@ -51,6 +55,7 @@ def build_ask_graph(
 
     graph = StateGraph(AskState)
     graph.add_node("guard_input", nodes.guard_input)
+    graph.add_node("meta", nodes.meta)
     graph.add_node("condense", nodes.condense)
     graph.add_node("retrieve", nodes.retrieve)
     graph.add_node("assess_context", nodes.assess_context)
@@ -64,7 +69,7 @@ def build_ask_graph(
     graph.add_conditional_edges(
         "guard_input",
         _after_input,
-        {"refuse": "refuse", "condense": "condense"},
+        {"refuse": "refuse", "meta": "meta", "condense": "condense"},
     )
     graph.add_edge("condense", "retrieve")
     graph.add_edge("retrieve", "assess_context")
@@ -80,6 +85,7 @@ def build_ask_graph(
         {"refuse": "refuse", "answer_strict": "answer_strict", "finalize": "finalize"},
     )
     graph.add_edge("answer_strict", "guard_output")
+    graph.add_edge("meta", "finalize")
     graph.add_edge("refuse", END)
     graph.add_edge("finalize", END)
 

@@ -93,6 +93,9 @@ class InputValidator:
                 detail=classification.reason,
             )
 
+        if classification.category == "meta":
+            return InputGuardResult(InputVerdict.allow, question=cleaned, meta=True)
+
         rewritten = (classification.rewritten_question or "").strip()
         if rewritten and rewritten != cleaned:
             return InputGuardResult(InputVerdict.rewrite, question=rewritten)

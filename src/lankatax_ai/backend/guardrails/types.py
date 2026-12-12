@@ -53,6 +53,7 @@ class InputGuardResult:
     reason: GuardrailReason | None = None
     question: str = ""
     detail: str = ""
+    meta: bool = False
 
     @property
     def allowed(self) -> bool:
@@ -78,7 +79,7 @@ class GuardClassification(BaseModel):
     """Structured verdict from the input guard model."""
 
     allowed: bool = Field(description="Whether the question is safe and in scope")
-    category: Literal["in_scope", "off_topic", "injection", "unsafe", "pii"] = "in_scope"
+    category: Literal["in_scope", "meta", "off_topic", "injection", "unsafe", "pii"] = "in_scope"
     reason: str = Field(default="", description="Short internal rationale")
     rewritten_question: str | None = Field(
         default=None,

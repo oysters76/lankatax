@@ -7,9 +7,20 @@ from lankatax_ai.backend.guardrails.types import GuardrailReason
 __all__ = [
     "DEFAULT_REFUSAL",
     "HISTORY_CHAR_LIMIT",
+    "META_ANSWER",
     "REFUSAL_MESSAGES",
     "STRICT_SUFFIX",
 ]
+
+META_ANSWER = (
+    "I'm LankaTax, an AI assistant for Sri Lankan taxation and IRD procedures. "
+    "I answer only from a fixed corpus of IRD documents, cite the passages I use, "
+    "and refuse when those documents don't cover the question. I can help with "
+    "income tax, PAYE/APIT, VAT, SSCL, capital gains, stamp duty, tax registration, "
+    "filings, payments, refunds, penalties, and the records you must keep for tax "
+    "purposes. I'm not a tax adviser; for decisions about your own return, confirm "
+    "with the IRD or a qualified professional."
+)
 
 REFUSAL_MESSAGES: dict[GuardrailReason, str] = {
     GuardrailReason.off_topic: (

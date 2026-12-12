@@ -35,6 +35,7 @@ class AskState(TypedDict, total=False):
     output_guard: OutputGuardResult
     answer: str
     refused: bool
+    meta: bool
     reason: GuardrailReason | None
     attempts: int
     usage: dict[str, int]
