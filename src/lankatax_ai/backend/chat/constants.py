@@ -5,6 +5,7 @@ from __future__ import annotations
 from lankatax_ai.backend.guardrails.types import GuardrailReason
 
 __all__ = [
+    "AUTHOR_ANSWER",
     "DEFAULT_REFUSAL",
     "HISTORY_CHAR_LIMIT",
     "META_ANSWER",
@@ -20,6 +21,12 @@ META_ANSWER = (
     "filings, payments, refunds, penalties, and the records you must keep for tax "
     "purposes. I'm not a tax adviser; for decisions about your own return, confirm "
     "with the IRD or a qualified professional."
+)
+
+AUTHOR_ANSWER = (
+    "I was built by Risira Nissanka, a senior GenAI engineer. He designs and ships "
+    "retrieval-augmented systems with citation grounding, guardrails and evals; "
+    "LankaTax is one of them. More about his work: https://risira.dev"
 )
 
 REFUSAL_MESSAGES: dict[GuardrailReason, str] = {

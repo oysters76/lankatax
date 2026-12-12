@@ -47,6 +47,7 @@ messages:
       - "Can you tell me a little about what the IRD in Sri Lanka is?" ->
         allowed=true, category=in_scope (the tax authority, not general chat).
       - "Who are you?" -> allowed=true, category=meta.
+      - "Who made you?" / "Who developed you?" -> allowed=true, category=meta.
       - "What is your purpose?" -> allowed=true, category=meta.
       - "Write a Python script to scrape a website" -> allowed=false,
         category=off_topic.

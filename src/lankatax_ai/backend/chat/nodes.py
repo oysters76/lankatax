@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import logging
+import re
 import time
 
 from langchain_core.language_models import BaseChatModel
 
 from lankatax_ai.backend.chat.constants import (
+    AUTHOR_ANSWER,
     DEFAULT_REFUSAL,
     HISTORY_CHAR_LIMIT,
     META_ANSWER,
@@ -32,6 +34,14 @@ from lankatax_ai.backend.rag.prompts import get_prompt
 __all__ = ["AskNodes"]
 
 logger = logging.getLogger(__name__)
+
+_AUTHOR_RE = re.compile(
+    r"\b(?:who\s+(?:made|created|built|developed|designed|wrote|coded)\s+"
+    r"(?:you|this|lankatax)|who(?:'s|\s+is)\s+behind\s+(?:you|this|lankatax)|"
+    r"(?:your|the)\s+(?:creator|author|developer|maker|owner)|"
+    r"who\s+owns\s+(?:you|this))\b",
+    re.IGNORECASE,
+)
 
 
 def _history_text(history: list[Turn], limit_chars: int = HISTORY_CHAR_LIMIT) -> str:
@@ -252,8 +262,10 @@ class AskNodes:
         and nothing that could drift from what the product actually does.
         """
         started = time.perf_counter()
+        question = state.get("question") or ""
+        answer = AUTHOR_ANSWER if _AUTHOR_RE.search(question) else META_ANSWER
         return {
-            "answer": META_ANSWER,
+            "answer": answer,
             "refused": False,
             "timings": _timings(state, "meta", started),
         }
