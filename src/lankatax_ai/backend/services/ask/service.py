@@ -16,6 +16,7 @@ from lankatax_ai.backend.memory.types import Turn
 from lankatax_ai.backend.rag.evidence import Evidence
 from lankatax_ai.backend.rag.types import RetrievalResult
 from lankatax_ai.backend.services.ask.metrics import record_ask
+from lankatax_ai.backend.services.ask.snippet import make_snippet
 from lankatax_ai.backend.services.ask.types import (
     AskDeps,
     AskOutcome,
@@ -96,7 +97,7 @@ async def ask(request: AskRequest, *, deps: AskDeps) -> AskOutcome:
     retrieved = tuple(evidence.chunks) if isinstance(evidence, Evidence) else ()
     guard = state.get("output_guard")
     markers = _cited_numbers(state)
-    citations = () if refused else _resolve_citations(markers, retrieved)
+    citations = () if refused else _resolve_citations(markers, retrieved, focus=question)
     if not refused:
         # The payload's citation list is compact, so the text must be too:
         # citations[n - 1] has to be the chunk that [n] refers to.
@@ -172,6 +173,8 @@ async def ask(request: AskRequest, *, deps: AskDeps) -> AskOutcome:
 def _resolve_citations(
     numbers: list[int],
     retrieved: tuple[RetrievalResult, ...],
+    *,
+    focus: str | None = None,
 ) -> tuple[Citation, ...]:
     seen: set[int] = set()
     citations: list[Citation] = []
@@ -180,16 +183,18 @@ def _resolve_citations(
         if number in seen or not 1 <= number <= len(retrieved):
             continue
         result = retrieved[number - 1]
+        snippet = make_snippet(result.content, focus=focus)
         citations.append(
             Citation(
                 chunk_id=str(result.chunk_id),
                 document_id=str(result.document_id),
                 title=str(result.metadata.get("document_title") or "Untitled"),
                 url=_metadata_url(result.metadata),
-                snippet=result.content[:280],
+                snippet=snippet.text,
                 score=result.score,
                 page_start=_page_number(result.metadata.get("page_start")),
                 page_end=_page_number(result.metadata.get("page_end")),
+                truncated=snippet.truncated,
             )
         )
         seen.add(number)
