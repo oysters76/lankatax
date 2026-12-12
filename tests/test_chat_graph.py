@@ -374,3 +374,45 @@ async def test_evidence_numbers_follow_retrieval_order():
     ]
     assert state["evidence"].text.startswith("[1] [Source:")
     assert state["evidence"].chunk(2).chunk_id == second.chunk_id
+
+
+async def test_meta_question_answers_without_retrieval():
+    called = False
+
+    async def search(query: str) -> SearchOutcome:
+        nonlocal called
+        called = True
+        return _outcome([])
+
+    graph, _ = _graph(
+        {GuardClassification: GuardClassification(allowed=True, category="meta")},
+        search,
+    )
+
+    state = await graph.ainvoke({"question": "Who are you?", "history": [], "attempts": 0})
+
+    assert state["refused"] is False
+    assert "LankaTax" in state["answer"]
+    assert "evidence" not in state
+    assert called is False
+
+
+async def test_creator_question_credits_the_builder():
+    called = False
+
+    async def search(query: str) -> SearchOutcome:
+        nonlocal called
+        called = True
+        return _outcome([])
+
+    graph, _ = _graph(
+        {GuardClassification: GuardClassification(allowed=True, category="meta")},
+        search,
+    )
+
+    state = await graph.ainvoke({"question": "Who made you?", "history": [], "attempts": 0})
+
+    assert state["refused"] is False
+    assert "Risira Nissanka" in state["answer"]
+    assert "https://risira.dev" in state["answer"]
+    assert called is False

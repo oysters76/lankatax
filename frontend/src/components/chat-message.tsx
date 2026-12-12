@@ -24,6 +24,25 @@ const REFUSALS: Record<string, { title: string; hint: string }> = {
   },
 };
 
+function linkify(text: string): React.ReactNode[] {
+  return text.split(/(https?:\/\/[^\s]+)/g).map((part, i) => {
+    if (!/^https?:\/\//.test(part)) {
+      return <span key={i}>{part}</span>;
+    }
+    return (
+      <a
+        key={i}
+        href={part}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="underline underline-offset-2 hover:text-accent-amber"
+      >
+        {part}
+      </a>
+    );
+  });
+}
+
 function renderAnswer(content: string, onCiteClick: (n: number) => void): React.ReactNode[] {
   const parts = content.split(/(\[\d+\])/g);
   return parts.map((part, i) => {
@@ -41,7 +60,7 @@ function renderAnswer(content: string, onCiteClick: (n: number) => void): React.
         </button>
       );
     }
-    return <span key={i}>{part}</span>;
+    return <span key={i}>{linkify(part)}</span>;
   });
 }
 

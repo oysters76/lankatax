@@ -41,6 +41,7 @@ def _response(request: Request, outcome: AskOutcome) -> AskResponse:
                 score=citation.score,
                 page_start=citation.page_start,
                 page_end=citation.page_end,
+                truncated=citation.truncated,
             )
             for citation in outcome.citations
         ],

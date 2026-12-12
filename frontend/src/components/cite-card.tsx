@@ -49,7 +49,9 @@ export function CiteCard({
           aria-hidden="true"
         />
       </div>
-      <p className="text-xs text-ink-secondary leading-relaxed">&ldquo;{citation.snippet}&rdquo;</p>
+      <p className="text-xs text-ink-secondary leading-relaxed line-clamp-3">
+        &ldquo;{citation.snippet}{citation.truncated ? "…" : ""}&rdquo;
+      </p>
       <span className="font-mono text-xs text-ink-muted">
         {host}
         {citation.page_start != null ? ` · p. ${citation.page_start}` : ""}

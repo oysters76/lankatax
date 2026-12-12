@@ -107,3 +107,21 @@ async def test_history_is_passed_to_the_classifier():
     )
 
     assert "What is the standard VAT rate?" in str(fake.calls[0])
+
+
+async def test_meta_question_is_allowed_for_the_application_to_answer():
+    validator, _ = _validator(GuardClassification(allowed=True, category="meta", reason="identity"))
+
+    result = await validator.validate("Who are you?")
+
+    assert result.verdict is InputVerdict.allow
+    assert result.meta is True
+
+
+async def test_tax_question_is_not_meta():
+    validator, _ = _validator(GuardClassification(allowed=True, category="in_scope"))
+
+    result = await validator.validate("What bank documents should I keep?")
+
+    assert result.verdict is InputVerdict.allow
+    assert result.meta is False

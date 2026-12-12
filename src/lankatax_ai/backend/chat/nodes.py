@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import logging
+import re
 import time
 
 from langchain_core.language_models import BaseChatModel
 
 from lankatax_ai.backend.chat.constants import (
+    AUTHOR_ANSWER,
     DEFAULT_REFUSAL,
     HISTORY_CHAR_LIMIT,
+    META_ANSWER,
     REFUSAL_MESSAGES,
     STRICT_SUFFIX,
 )
@@ -31,6 +34,14 @@ from lankatax_ai.backend.rag.prompts import get_prompt
 __all__ = ["AskNodes"]
 
 logger = logging.getLogger(__name__)
+
+_AUTHOR_RE = re.compile(
+    r"\b(?:who\s+(?:made|created|built|developed|designed|wrote|coded)\s+"
+    r"(?:you|this|lankatax)|who(?:'s|\s+is)\s+behind\s+(?:you|this|lankatax)|"
+    r"(?:your|the)\s+(?:creator|author|developer|maker|owner)|"
+    r"who\s+owns\s+(?:you|this))\b",
+    re.IGNORECASE,
+)
 
 
 def _history_text(history: list[Turn], limit_chars: int = HISTORY_CHAR_LIMIT) -> str:
@@ -114,6 +125,8 @@ class AskNodes:
         if result.verdict is InputVerdict.refuse:
             update["refused"] = True
             update["reason"] = result.reason
+        elif result.meta:
+            update["meta"] = True
         return update
 
     async def condense(self, state: AskState) -> AskState:
@@ -241,6 +254,21 @@ class AskNodes:
             update["refused"] = True
             update["reason"] = result.reason or GuardrailReason.ungrounded
         return update
+
+    async def meta(self, state: AskState) -> AskState:
+        """Answer identity/capability questions from a fixed description.
+
+        No retrieval or model call: the same text for every caller, no citations,
+        and nothing that could drift from what the product actually does.
+        """
+        started = time.perf_counter()
+        question = state.get("question") or ""
+        answer = AUTHOR_ANSWER if _AUTHOR_RE.search(question) else META_ANSWER
+        return {
+            "answer": answer,
+            "refused": False,
+            "timings": _timings(state, "meta", started),
+        }
 
     async def refuse(self, state: AskState) -> AskState:
         started = time.perf_counter()

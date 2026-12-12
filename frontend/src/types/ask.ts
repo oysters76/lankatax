@@ -13,6 +13,7 @@ export interface Citation {
   score: number;
   page_start: number | null;
   page_end: number | null;
+  truncated: boolean;
 }
 
 export interface AskUsage {

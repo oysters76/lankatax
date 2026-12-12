@@ -319,6 +319,7 @@ class CitationSchema(BaseModel):
     score: float
     page_start: int | None = None
     page_end: int | None = None
+    truncated: bool = False
 
 
 class AskUsageSchema(BaseModel):

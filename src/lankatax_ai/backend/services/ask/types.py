@@ -81,6 +81,7 @@ class Citation:
     score: float
     page_start: int | None = None
     page_end: int | None = None
+    truncated: bool = False
 
 
 @dataclasses.dataclass(frozen=True, slots=True)

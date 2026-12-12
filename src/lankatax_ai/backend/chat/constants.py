@@ -5,11 +5,29 @@ from __future__ import annotations
 from lankatax_ai.backend.guardrails.types import GuardrailReason
 
 __all__ = [
+    "AUTHOR_ANSWER",
     "DEFAULT_REFUSAL",
     "HISTORY_CHAR_LIMIT",
+    "META_ANSWER",
     "REFUSAL_MESSAGES",
     "STRICT_SUFFIX",
 ]
+
+META_ANSWER = (
+    "I'm LankaTax, an AI assistant for Sri Lankan taxation and IRD procedures. "
+    "I answer only from a fixed corpus of IRD documents, cite the passages I use, "
+    "and refuse when those documents don't cover the question. I can help with "
+    "income tax, PAYE/APIT, VAT, SSCL, capital gains, stamp duty, tax registration, "
+    "filings, payments, refunds, penalties, and the records you must keep for tax "
+    "purposes. I'm not a tax adviser; for decisions about your own return, confirm "
+    "with the IRD or a qualified professional."
+)
+
+AUTHOR_ANSWER = (
+    "I was built by Risira Nissanka, a senior GenAI engineer. He designs and ships "
+    "retrieval-augmented systems with citation grounding, guardrails and evals; "
+    "LankaTax is one of them. More about his work: https://risira.dev"
+)
 
 REFUSAL_MESSAGES: dict[GuardrailReason, str] = {
     GuardrailReason.off_topic: (
