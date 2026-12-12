@@ -5,7 +5,7 @@
 <h1 align="center">LankaTax AI</h1>
 
 <p align="center">
-  <strong>Cited answers over Sri Lankan IRD documents. Refuses when the documents don't support one.</strong>
+  <strong>Cited answers over Sri Lankan IRD documents.</strong>
 </p>
 
 <p align="center">
