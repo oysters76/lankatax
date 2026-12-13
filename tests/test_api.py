@@ -577,6 +577,32 @@ def test_ask_is_public_and_returns_an_answer_with_citations(
     assert body["links"]["search"]["method"] == "POST"
 
 
+def test_ask_omits_evidence_unless_requested(client: TestClient) -> None:
+    response = client.post(ASK_URL, json={"question": "How is PAYE withheld?"})
+
+    assert response.status_code == 200
+    assert response.json()["evidence"] is None
+
+
+def test_ask_returns_the_retrieved_evidence_on_request(client: TestClient) -> None:
+    response = client.post(
+        ASK_URL,
+        json={"question": "How is PAYE withheld?", "include_evidence": True},
+    )
+
+    assert response.status_code == 200
+    evidence = response.json()["evidence"]
+    assert len(evidence) == 1
+    assert evidence[0]["content"] == "PAYE is withheld by the employer."
+    assert evidence[0]["title"] == "PAYE guide"
+    assert evidence[0]["url"] == "https://www.ird.gov.lk/paye"
+    assert evidence[0]["score"] == pytest.approx(0.91)
+    assert evidence[0]["page_start"] == 7
+    assert evidence[0]["page_end"] == 8
+    assert evidence[0]["chunk_id"]
+    assert evidence[0]["document_id"]
+
+
 def test_ask_refusal_is_a_200_with_a_reason() -> None:
     graph = _FakeAnswerGraph(
         _ask_state(

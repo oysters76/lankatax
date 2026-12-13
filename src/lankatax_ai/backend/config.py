@@ -128,6 +128,27 @@ class Settings(BaseSettings):
     ask_trusted_proxies: str = ""
     ask_max_body_bytes: int = Field(16_384, ge=1024)
 
+    # Golden-set evaluation (see docs/eval.md). Not used by the API at runtime.
+    eval_base_url: str = "http://127.0.0.1:8000"
+    eval_ragas_model: str = "gpt-4o-mini"
+    eval_ragas_embedding_model: str = "text-embedding-3-small"
+    eval_request_timeout_seconds: float = Field(180.0, gt=0)
+    eval_concurrency: int = Field(2, ge=1, le=8)
+    eval_max_retries: int = Field(3, ge=0, le=10)
+    eval_min_pass_rate: float = Field(0.85, ge=0.0, le=1.0)
+    eval_min_behavior_accuracy: float = Field(0.95, ge=0.0, le=1.0)
+    eval_min_refusal_accuracy: float = Field(0.90, ge=0.0, le=1.0)
+    eval_min_citation_validity: float = Field(1.0, ge=0.0, le=1.0)
+    eval_min_source_hit_rate: float = Field(0.90, ge=0.0, le=1.0)
+    eval_min_fact_coverage: float = Field(0.90, ge=0.0, le=1.0)
+    eval_min_ragas_faithfulness: float = Field(0.85, ge=0.0, le=1.0)
+    eval_min_ragas_answer_relevancy: float = Field(0.80, ge=0.0, le=1.0)
+    eval_min_ragas_factual_correctness: float = Field(0.80, ge=0.0, le=1.0)
+    eval_min_ragas_context_precision: float = Field(0.70, ge=0.0, le=1.0)
+    eval_min_ragas_context_recall: float = Field(0.80, ge=0.0, le=1.0)
+    eval_max_ragas_error_rate: float = Field(0.10, ge=0.0, le=1.0)
+    eval_max_p95_latency_ms: int = Field(30_000, gt=0)
+
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     @property

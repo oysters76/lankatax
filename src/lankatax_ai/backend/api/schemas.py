@@ -299,6 +299,7 @@ class AskRequestSchema(BaseModel):
     question: str = Field(min_length=1)
     conversation_id: UUID | None = None
     temperature: float | None = Field(default=None, ge=0.0)
+    include_evidence: bool = False
 
     @field_validator("question")
     @classmethod
@@ -322,6 +323,19 @@ class CitationSchema(BaseModel):
     truncated: bool = False
 
 
+class EvidenceSchema(BaseModel):
+    """One retrieved chunk as the model saw it. Opt-in via ``include_evidence``."""
+
+    chunk_id: UUID
+    document_id: UUID
+    content: str
+    score: float
+    title: str
+    url: str | None = None
+    page_start: int | None = None
+    page_end: int | None = None
+
+
 class AskUsageSchema(BaseModel):
     llm_calls: int
     answer_chars: int
@@ -334,6 +348,7 @@ class AskResponse(Hypermedia):
     refused: bool
     reason: str | None = None
     citations: list[CitationSchema] = Field(default_factory=list)
+    evidence: list[EvidenceSchema] | None = None
     usage: AskUsageSchema
     timings: dict[str, int] = Field(default_factory=dict)
     follow_up_questions: list[str] = Field(default_factory=list)

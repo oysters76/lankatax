@@ -16,6 +16,7 @@ from lankatax_ai.backend.api.schemas import (
     AskResponse,
     AskUsageSchema,
     CitationSchema,
+    EvidenceSchema,
 )
 from lankatax_ai.backend.api.utils import link
 from lankatax_ai.backend.config import settings
@@ -25,12 +26,31 @@ from lankatax_ai.backend.services.ask import ask as run_ask
 router = APIRouter(tags=["ask"])
 
 
-def _response(request: Request, outcome: AskOutcome) -> AskResponse:
+def _response(
+    request: Request, outcome: AskOutcome, *, include_evidence: bool = False
+) -> AskResponse:
     return AskResponse(
         conversation_id=outcome.conversation_id,
         answer=outcome.answer,
         refused=outcome.refused,
         reason=outcome.reason.value if outcome.reason is not None else None,
+        evidence=(
+            [
+                EvidenceSchema(
+                    chunk_id=UUID(str(result.chunk_id)),
+                    document_id=UUID(str(result.document_id)),
+                    content=result.content,
+                    score=result.score,
+                    title=str(result.metadata.get("document_title") or "Untitled"),
+                    url=_metadata_url(result.metadata),
+                    page_start=_page_number(result.metadata.get("page_start")),
+                    page_end=_page_number(result.metadata.get("page_end")),
+                )
+                for result in outcome.retrieved
+            ]
+            if include_evidence
+            else None
+        ),
         citations=[
             CitationSchema(
                 chunk_id=UUID(citation.chunk_id),
@@ -59,6 +79,15 @@ def _response(request: Request, outcome: AskOutcome) -> AskResponse:
             "api_root": link(request, "api_root"),
         },
     )
+
+
+def _page_number(value: object) -> int | None:
+    return value if isinstance(value, int) else None
+
+
+def _metadata_url(metadata: dict[str, object]) -> str | None:
+    value = metadata.get("url") or metadata.get("from_url")
+    return value if isinstance(value, str) else None
 
 
 @router.post(
@@ -90,4 +119,4 @@ async def ask(
         ),
         deps=deps.ask,
     )
-    return _response(request, outcome)
+    return _response(request, outcome, include_evidence=payload.include_evidence)

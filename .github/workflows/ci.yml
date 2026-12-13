@@ -25,6 +25,24 @@ jobs:
       - run: uv run mypy src/lankatax_ai/backend
       - run: uv run pytest -q
 
+  eval-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      # The eval group is optional, so it is installed only here.
+      - run: uv sync --frozen --group eval
+
+      - run: uv run mypy src/lankatax_ai/backend src/lankatax_ai/eval
+      - run: uv run pytest tests/test_eval_*.py -q
+
   frontend:
     runs-on: ubuntu-latest
     timeout-minutes: 15
