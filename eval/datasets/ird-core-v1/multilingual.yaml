@@ -1,4 +1,8 @@
 # Sinhala and Tamil questions answered in kind.
+#
+# NOT INCLUDED in the manifest: LankaTax does not answer in Sinhala or Tamil yet,
+# so these cases would fail for a known product gap rather than a regression.
+# Add them back to `includes` when the app supports those languages.
 # 2 case(s); see eval/datasets/ird-core-v1.yaml for the manifest.
 cases:
   - id: sinhala-vat-rate

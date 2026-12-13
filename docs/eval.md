@@ -26,7 +26,7 @@ omitted rather than fabricated.
 ## The dataset
 
 `eval/datasets/ird-core-v1.yaml` is the manifest: version, name, snapshot date
-and the list of case files. The 43 cases (44 steps, one case is two turns) live
+and the list of case files. The 41 cases (42 steps, one case is two turns) live
 in one file per category under `eval/datasets/ird-core-v1/`, so no file is too
 large to read:
 
@@ -38,9 +38,12 @@ large to read:
 | `procedures.yaml` | 5 |
 | `refusals.yaml` | 8 |
 | `meta.yaml` | 2 |
-| `multilingual.yaml` | 2 |
 | `pii.yaml` | 1 |
 | `multi-turn.yaml` | 1 |
+
+`ird-core-v1/multilingual.yaml` holds two Sinhala/Tamil cases but is deliberately
+**not** in `includes`: the app does not answer in those languages yet, so they
+would fail for a known product gap. Add the file back when it does.
 
 The dataset SHA-256 covers the manifest and every case file, in declaration
 order, so editing any case invalidates a stored baseline. Includes must stay
@@ -57,7 +60,6 @@ Nine categories are represented:
 | `procedure` | registration, refunds, exemptions, penalties |
 | `refusal` | off-topic, injection, unsafe and insufficient-context refusals |
 | `meta` | identity and author questions answered from fixed text |
-| `multilingual` | Sinhala and Tamil questions |
 | `pii` | identifiers in the question must not be echoed back |
 | `multi_turn` | a follow-up that must reuse the conversation |
 
@@ -88,7 +90,7 @@ edit an expected fact just because an answer failed.
    a new category.
 2. Quote the value from a registered IRD page in `provenance`.
 3. Write the reference answer from those facts only.
-4. Set `ragas: false` for refusal, meta, PII and multilingual cases.
+4. Set `ragas: false` for refusal, meta and PII cases.
 5. `uv run lankatax eval validate` must print `OK`.
 6. Rerun and, if the numbers are acceptable, refresh the baseline.
 
@@ -129,8 +131,16 @@ collections API:
 | `context_precision` | are the retrieved chunks on point? | ≥ 0.70 |
 | `context_recall` | did retrieval supply what the reference needs? | ≥ 0.80 |
 
+`factual_correctness` is **reported but not gated**. Measured on RAGAS 0.4.4
+with `gpt-4o-mini`: an answer identical to the reference scores 1.0, a faithful
+paraphrase of the same fact scores **0.0** (both in `f1` and `precision` mode),
+and when the judge returns no claims the metric silently reports 0.0 instead of
+raising. A threshold there fails correct answers, so the report shows it as
+`info` while the gate rests on faithfulness, relevancy, context precision and
+context recall.
+
 RAGAS runs only on cases with `ragas: true` where every step was answered and
-evidence exists. Refusals, meta, PII and multilingual cases are deterministic
+evidence exists. Refusals, meta and PII cases are deterministic
 only, because judging a refusal for "faithfulness" is meaningless. A case that
 should have been scored but could not be (refused, no evidence, missing
 reference) records `ragas skipped: <reason>` and counts toward the
@@ -176,7 +186,7 @@ model, concurrency and temperature. API keys and headers are never written.
 
 ## Rate limits
 
-The public API allows 5 asks per minute per client by default; a 44-step sweep
+The public API allows 5 asks per minute per client by default; a 42-step sweep
 cannot run against it. Start a dedicated eval API process with raised quotas:
 
 ```bash
@@ -236,7 +246,8 @@ artefacts.
 - Multi-turn cases are scored by RAGAS as one combined row (combined question,
   response, reference and deduplicated evidence); deterministic checks still run
   per step.
-- Refusals, meta, PII and multilingual cases are deterministic-only.
+- Refusals, meta and PII cases are deterministic-only; Sinhala and Tamil are out of
+  scope until the app answers in those languages.
 - Context metrics use the evidence returned by `include_evidence`. An older API
   that ignores the flag yields `ragas skipped: no evidence` and fails the RAGAS
   gate instead of scoring citation snippets as if they were the full context.

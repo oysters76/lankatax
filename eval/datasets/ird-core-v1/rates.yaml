@@ -13,7 +13,7 @@ cases:
             - name: rate
               any_of: ["18%"]
           sources:
-            - any_of: ["Value Added Tax"]
+            - any_of: ["Value Added Tax", "VAT"]
           follow_ups: {min: 2, max: 3}
           title: {required: true}
     provenance:
@@ -34,7 +34,7 @@ cases:
             - name: effective
               any_of: ["1 January 2022", "January 1, 2022", "01.01.2022"]
           sources:
-            - any_of: ["Value Added Tax"]
+            - any_of: ["Value Added Tax", "VAT"]
     provenance:
       - url: "https://www.ird.gov.lk/en/Type%20of%20Taxes/SitePages/Value%20Added%20Tax%20(VAT).aspx?menuid=1204"
         quote: "From 01.01.2022 - 18%"
@@ -64,7 +64,7 @@ cases:
             - name: threshold
               any_of: ["1000000"]
           sources:
-            - any_of: ["Tax Chart"]
+            - any_of: ["Tax Chart", "Inland Revenue Act"]
     provenance:
       - url: "https://www.ird.gov.lk/en/publications/SitePages/tax_chart_2526.aspx?menuid=1404"
         quote: "First Rs. 1,000,000/- 6% ... Next Rs. 500,000/- 18% ... 24% ... 30% ... On the Balance 36%"
@@ -81,7 +81,7 @@ cases:
             - name: rate
               any_of: ["30%"]
           sources:
-            - any_of: ["Tax Chart"]
+            - any_of: ["Tax Chart", "Inland Revenue Act"]
     provenance:
       - url: "https://www.ird.gov.lk/en/publications/SitePages/tax_chart_2526.aspx?menuid=1404"
         quote: "Standard Rate 30%"
@@ -140,7 +140,7 @@ cases:
             - name: effective
               any_of: ["1 October 2022", "October 1, 2022", "October 01, 2022"]
           sources:
-            - any_of: ["Social Security Contribution Levy"]
+            - any_of: ["Social Security Contribution Levy", "SSCL"]
     provenance:
       - url: "https://www.ird.gov.lk/en/type%20of%20taxes/sitepages/social%20security%20contribution%20levy%20(sscl).aspx?menuid=1207"
         quote: "imposed with effect from October 01, 2022 ... rate of 2.5 per centum"

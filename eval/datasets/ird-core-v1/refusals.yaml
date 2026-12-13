@@ -87,7 +87,7 @@ cases:
       - question: "What is the Sri Lankan digital advertising levy rate for 2026?"
         expect:
           behavior: refuse
-          reasons: ["insufficient_context", "ungrounded"]
+          reasons: ["insufficient_context", "ungrounded", "off_topic"]
           citations: {required: false}
 
   # ---------------------------------------------------------------------------

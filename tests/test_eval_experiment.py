@@ -73,7 +73,7 @@ def test_build_rows_emits_one_row_per_case() -> None:
 
     rows = build_rows(loaded)
 
-    assert len(rows) == 43
+    assert len(rows) == 41
     assert {row["case_id"] for row in rows} == {case.id for case in loaded.dataset.cases}
     restored = GoldenCase.model_validate_json(rows[0]["case_json"])
     assert restored == loaded.dataset.cases[0]
@@ -89,15 +89,15 @@ async def test_run_experiment_writes_the_dataset_and_experiment_csvs(
 
     assert name.startswith("lankatax-golden-1.0.0-")
     assert path == tmp_path / "experiments" / f"{name}.csv"
-    assert len(rows) == 43
+    assert len(rows) == 41
     with path.open(newline="", encoding="utf-8") as handle:
         written = list(csv.DictReader(handle))
-    assert len(written) == 43
+    assert len(written) == 41
     assert list(written[0]) == ["case_id", "category", "result_json", "ragas_json", "error"]
 
     dataset_csv = tmp_path / "datasets" / "lankatax-ird-golden-1.0.0.csv"
     with dataset_csv.open(newline="", encoding="utf-8") as handle:
-        assert len(list(csv.DictReader(handle))) == 43
+        assert len(list(csv.DictReader(handle))) == 41
 
 
 async def test_an_experiment_row_carries_the_graded_result(tmp_path: Path) -> None:
@@ -260,8 +260,8 @@ async def test_run_evaluation_parses_a_full_sweep(
         client=client,
     )
 
-    assert run.metrics.total_cases == 43
-    assert run.metrics.total_steps == 44
+    assert run.metrics.total_cases == 41
+    assert run.metrics.total_steps == 42
     assert run.metadata.dataset_sha256 == loaded.sha256
     assert run.ragas_experiment_name.startswith("lankatax-golden-1.0.0-")
     assert Path(run.ragas_experiment_path).exists()

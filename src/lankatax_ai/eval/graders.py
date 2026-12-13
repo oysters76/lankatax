@@ -27,6 +27,23 @@ from lankatax_ai.eval.types import (
 __all__ = ["grade_case", "grade_step", "normalize"]
 
 _MARKER_RE = re.compile(r"\[(\d+)\]")
+_ORDINAL_WORDS = {
+    "first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5, "sixth": 6,
+    "seventh": 7, "eighth": 8, "ninth": 9, "tenth": 10, "eleventh": 11,
+    "twelfth": 12, "thirteenth": 13, "fourteenth": 14, "fifteenth": 15,
+    "sixteenth": 16, "seventeenth": 17, "eighteenth": 18, "nineteenth": 19,
+    "twentieth": 20, "thirtieth": 30,
+}  # fmt: skip
+_CARDINAL_WORDS = {
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7,
+    "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "twenty": 20,
+    "thirty": 30,
+}  # fmt: skip
+_WORD_NUMBER_RE = re.compile(
+    r"\b(" + "|".join(sorted({*_ORDINAL_WORDS, *_CARDINAL_WORDS}, key=len, reverse=True)) + r")\b"
+)
+_ZERO_PAD_RE = re.compile(r"\b0(\d+)\b")
+_FILLER_RE = re.compile(r"\b(?:of|the)\b")
 _ORDINAL_RE = re.compile(r"(?<=\d)(?:st|nd|rd|th)\b")
 _PERCENT_RE = re.compile(r"\bper\s*cent(?:um)?\b")
 _PERCENT_SPACE_RE = re.compile(r"\s+%")
@@ -45,14 +62,24 @@ def normalize(text: str) -> str:
     folded = unicodedata.normalize("NFKC", text).casefold()
     folded = _MARKER_RE.sub(" ", folded)
     folded = folded.replace("\u00a0", " ").replace("\u202f", " ").translate(_DASHES)
+    folded = _WORD_NUMBER_RE.sub(_replace_number_word, folded)
     folded = _ORDINAL_RE.sub("", folded)
     folded = _PERCENT_RE.sub("%", folded)
     folded = _PERCENT_SPACE_RE.sub("%", folded)
     folded = folded.replace("lkr", "rs")
     folded = _MONEY_RE.sub("rs ", folded)
     folded = folded.replace(",", "")
+    folded = _ZERO_PAD_RE.sub(r"\1", folded)
+    # "15th of August", "15th day of the month of August" and "15 August" are the
+    # same fact; the filler words only add phrasing noise.
+    folded = _FILLER_RE.sub(" ", folded)
     folded = _WHITESPACE_RE.sub(" ", folded).strip()
     return _SPACE_BEFORE_PUNCT_RE.sub(r"\1", folded)
+
+
+def _replace_number_word(match: re.Match[str]) -> str:
+    word = match.group(1)
+    return str(_ORDINAL_WORDS.get(word) or _CARDINAL_WORDS[word])
 
 
 def grade_case(case: GoldenCase, steps: list[StepResult]) -> CaseResult:
@@ -162,13 +189,16 @@ def _citations_check(expect: Expectation, response: AskResult) -> CheckResult:
 
 
 def _sources_check(rules: list[SourceRule], response: AskResult) -> CheckResult:
+    # Compare with spaces removed: document titles appear as "StampDuty" and
+    # "VATRefund" as often as they do separated, and a source rule should not
+    # depend on that.
     haystacks = [
-        normalize(f"{citation.title} {unquote(citation.url or '')}")
+        normalize(f"{citation.title} {unquote(citation.url or '')}").replace(" ", "")
         for citation in response.citations
     ]
     missing: list[str] = []
     for rule in rules:
-        wanted = [normalize(value) for value in rule.any_of]
+        wanted = [normalize(value).replace(" ", "") for value in rule.any_of]
         if not any(want in hay for hay in haystacks for want in wanted):
             missing.append(rule.any_of[0])
     return CheckResult(

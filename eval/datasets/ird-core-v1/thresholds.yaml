@@ -101,7 +101,7 @@ cases:
             - name: four_quarters
               any_of: ["60 million", "60000000"]
           sources:
-            - any_of: ["Social Security Contribution Levy"]
+            - any_of: ["Social Security Contribution Levy", "SSCL"]
     provenance:
       - url: "https://www.ird.gov.lk/en/type%20of%20taxes/sitepages/social%20security%20contribution%20levy%20(sscl).aspx?menuid=1207"
         quote: "aggregate ... Rs. 15,000,000/- ... four quarters ... Rs. 60,000,000/-"

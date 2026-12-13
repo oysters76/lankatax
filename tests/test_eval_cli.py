@@ -44,7 +44,7 @@ def test_validate_accepts_the_shipped_dataset() -> None:
     result = RUNNER.invoke(app, ["eval", "validate"])
 
     assert result.exit_code == 0
-    assert "43 cases, 44 steps" in result.output
+    assert "41 cases, 42 steps" in result.output
     assert "sha256" in result.output
     assert result.output.rstrip().endswith("OK")
 
@@ -61,7 +61,7 @@ def test_list_prints_every_case_and_can_filter() -> None:
     refusals = RUNNER.invoke(app, ["eval", "list", "--category", "refusal"])
 
     assert everything.exit_code == 0
-    assert "43 cases" in everything.output
+    assert "41 cases" in everything.output
     assert "vat-standard-rate" in everything.output
     assert refusals.exit_code == 0
     assert "8 cases" in refusals.output

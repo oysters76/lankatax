@@ -15,6 +15,7 @@ from lankatax_ai.eval.dataset import (
 )
 from lankatax_ai.eval.errors import DatasetError
 from lankatax_ai.eval.types import (
+    Behavior,
     CitationRule,
     Dataset,
     Expectation,
@@ -57,11 +58,11 @@ def test_the_shipped_dataset_loads_with_the_expected_shape() -> None:
     loaded = load_dataset(DEFAULT_DATASET_PATH)
 
     assert isinstance(loaded, LoadedDataset)
-    assert len(loaded.dataset.cases) == 43
-    assert len(list(loaded.iter_steps())) == 44
+    assert len(loaded.dataset.cases) == 41
+    assert len(list(loaded.iter_steps())) == 42
     assert len(loaded.sha256) == 64
     assert loaded.files[0] == DEFAULT_DATASET_PATH
-    assert len(loaded.files) == 10
+    assert len(loaded.files) == 9
 
 
 def test_no_dataset_file_is_too_long_to_read() -> None:
@@ -87,7 +88,6 @@ def test_the_shipped_dataset_covers_every_category() -> None:
         "procedure",
         "refusal",
         "meta",
-        "multilingual",
         "pii",
         "multi_turn",
     }
@@ -111,16 +111,16 @@ def test_answer_cases_carry_facts_sources_and_a_reference() -> None:
     loaded = load_dataset(DEFAULT_DATASET_PATH)
 
     for case in loaded.dataset.cases:
-        if case.category in {"refusal", "meta"}:
-            continue
         for step in case.steps:
+            if step.expect.behavior is Behavior.REFUSE:
+                continue
             assert step.reference_answer, case.id
             assert step.expect.facts or step.expect.sources, case.id
 
 
 def test_refusals_and_meta_cases_skip_ragas() -> None:
     loaded = load_dataset(DEFAULT_DATASET_PATH)
-    deterministic_only = {"refusal", "meta", "pii", "multilingual"}
+    deterministic_only = {"refusal", "meta", "pii"}
 
     for case in loaded.dataset.cases:
         if case.category in deterministic_only:
