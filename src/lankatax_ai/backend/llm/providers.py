@@ -16,6 +16,56 @@ DEFAULT_MODELS: dict[LlmProvider, str] = {
 
 DEEPSEEK_BASE_URL = "https://api.deepseek.com"
 
+# Values that ship in .env.example: a configuration still holding one of these was
+# never completed, and every call would fail at request time instead of at boot.
+PLACEHOLDER_KEYS = frozenset(
+    {
+        "your_openai_token_here",
+        "your_google_token_here",
+        "your_groq_token_here",
+        "your_deepseek_token_here",
+        "replace_me",
+    }
+)
+
+
+class ProviderConfigurationError(RuntimeError):
+    """A configured provider cannot be used: missing, empty or placeholder key."""
+
+
+def _api_key(provider: LlmProvider) -> tuple[str | None, str]:
+    """The configured key for a provider and the setting that holds it."""
+    if provider is LlmProvider.openai:
+        return settings.openai_api_key.get_secret_value(), "OPENAI_API_KEY"
+    if provider is LlmProvider.gemini:
+        return settings.google_api_key.get_secret_value(), "GOOGLE_API_KEY"
+    if provider is LlmProvider.groq:
+        return settings.groq_api_key.get_secret_value(), "GROQ_API_KEY"
+    if provider is LlmProvider.deepseek:
+        key = settings.deepseek_api_key
+        return (key.get_secret_value() if key is not None else None), "DEEPSEEK_API_KEY"
+    raise ProviderConfigurationError(f"Unsupported provider: {provider}")
+
+
+def validate_provider(provider: LlmProvider) -> None:
+    """Fail at startup when a provider's credentials cannot work.
+
+    A dead or invalid key used to surface as a request-time error mid-answer (or,
+    for the reranker, as a silent downgrade). Checking here turns
+    misconfiguration into a boot failure.
+    """
+    key, setting = _api_key(provider)
+    if key is None or not key.strip():
+        raise ProviderConfigurationError(f"{setting} is empty; set it or choose another provider")
+    if key.strip().lower() in PLACEHOLDER_KEYS:
+        raise ProviderConfigurationError(f"{setting} still holds the example value; set a real key")
+
+
+def validate_providers() -> None:
+    """Validate the embedding provider and the configured answer provider."""
+    validate_provider(LlmProvider.openai)  # embeddings are always OpenAI
+    validate_provider(settings.ask_llm_provider)
+
 
 def build_llm(
     provider: LlmProvider,

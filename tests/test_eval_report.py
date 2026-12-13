@@ -171,6 +171,26 @@ def test_report_markdown_covers_every_section(tmp_path: Path) -> None:
     assert "eval/ragas/experiments/lankatax-golden-1.0.0-abc1234.csv" in markdown
 
 
+def test_report_lists_retrieval_misses_separately(tmp_path: Path) -> None:
+    from tests.eval_helpers import make_step_result
+
+    run = _run()
+    run.cases[0].steps[0] = make_step_result(
+        response=make_response(answer="It depends [1]."),
+        checks=[
+            CheckResult(name="facts_in_context", passed=False, detail="never retrieved: rate"),
+            CheckResult(name="facts", passed=False, detail="missing facts: rate"),
+        ],
+        failure_modes=["context_miss:rate", "fact_failure:rate"],
+    )
+    directory = write_report(run, output_dir=tmp_path)
+
+    markdown = (directory / "report.md").read_text(encoding="utf-8")
+
+    assert "## Retrieval misses" in markdown
+    assert "| vat-standard-rate | rate |" in markdown
+
+
 def test_report_markdown_lists_ragas_scores_per_case(tmp_path: Path) -> None:
     directory = write_report(_run(), output_dir=tmp_path)
 

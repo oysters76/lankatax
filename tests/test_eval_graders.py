@@ -16,7 +16,13 @@ from lankatax_ai.eval.types import (
     StepResult,
     TitleRule,
 )
-from tests.eval_helpers import default_expect, make_case, make_citation, make_response
+from tests.eval_helpers import (
+    default_expect,
+    make_case,
+    make_citation,
+    make_evidence,
+    make_response,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -369,3 +375,64 @@ def test_sources_still_reject_an_unrelated_document() -> None:
     )
 
     assert not _check(_grade(expect, response), "sources").passed
+
+
+def test_a_fact_missing_from_the_retrieved_context_is_a_context_miss() -> None:
+    expect = Expectation(
+        facts=[Fact(name="channels", any_of=["in person", "online"])],
+        sources=[SourceRule(any_of=["Value Added Tax"])],
+    )
+    response = make_response(
+        answer="The rate is 18% [1].",
+        evidence=[make_evidence(content="VAT is charged at 18%.")],
+    )
+    result = _grade(expect, response)
+
+    assert not _check(result, "facts_in_context").passed
+    assert "context_miss:channels" in result.failure_modes
+    assert not _check(result, "facts").passed
+
+
+def test_a_fact_in_context_but_missing_from_the_answer_is_a_generation_failure() -> None:
+    expect = Expectation(
+        facts=[Fact(name="channels", any_of=["in person", "online"])],
+        sources=[SourceRule(any_of=["Value Added Tax"])],
+    )
+    response = make_response(
+        answer="The rate is 18% [1].",
+        evidence=[make_evidence(content="Register in person, through post, or online.")],
+    )
+    result = _grade(expect, response)
+
+    assert _check(result, "facts_in_context").passed
+    assert not _check(result, "facts").passed
+    assert not any(mode.startswith("context_miss") for mode in result.failure_modes)
+
+
+def test_a_retrieval_miss_does_not_fail_a_correct_answer() -> None:
+    expect = Expectation(
+        facts=[Fact(name="rate", any_of=["18%"])],
+        sources=[SourceRule(any_of=["Value Added Tax"])],
+    )
+    response = make_response(
+        answer="The rate is 18% [1].",
+        evidence=[make_evidence(content="VAT applies to taxable supplies.")],
+    )
+    result = _grade(expect, response)
+
+    assert not _check(result, "facts_in_context").passed
+    assert "context_miss:rate" in result.failure_modes
+    assert result.passed, "a retrieval miss is diagnostic, not a wrong answer"
+
+
+def test_a_step_without_retrieval_is_not_graded_on_retrieval() -> None:
+    expect = Expectation(
+        facts=[Fact(name="product", any_of=["LankaTax"])],
+        citations=CitationRule(required=False),
+    )
+    response = make_response(answer="I am LankaTax.", evidence=[], citations=[])
+
+    result = _grade(expect, response)
+
+    assert not any(check.name == "facts_in_context" for check in result.checks)
+    assert not any(mode.startswith("context_miss") for mode in result.failure_modes)

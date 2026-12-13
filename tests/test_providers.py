@@ -93,3 +93,52 @@ def test_importing_providers_does_not_pull_in_cli_layer():
     )
 
     subprocess.run([sys.executable, "-c", code], check=True)
+
+
+def test_an_empty_provider_key_fails_validation(monkeypatch: pytest.MonkeyPatch) -> None:
+    from pydantic import SecretStr
+
+    from lankatax_ai.backend.config import settings
+    from lankatax_ai.backend.llm import ProviderConfigurationError, validate_provider
+    from lankatax_ai.backend.types import LlmProvider
+
+    monkeypatch.setattr(settings, "openai_api_key", SecretStr(""))
+
+    with pytest.raises(ProviderConfigurationError, match="OPENAI_API_KEY is empty"):
+        validate_provider(LlmProvider.openai)
+
+
+def test_an_example_provider_key_fails_validation(monkeypatch: pytest.MonkeyPatch) -> None:
+    from pydantic import SecretStr
+
+    from lankatax_ai.backend.config import settings
+    from lankatax_ai.backend.llm import ProviderConfigurationError, validate_provider
+    from lankatax_ai.backend.types import LlmProvider
+
+    monkeypatch.setattr(settings, "openai_api_key", SecretStr("your_openai_token_here"))
+
+    with pytest.raises(ProviderConfigurationError, match="example value"):
+        validate_provider(LlmProvider.openai)
+
+
+def test_a_real_provider_key_passes_validation(monkeypatch: pytest.MonkeyPatch) -> None:
+    from pydantic import SecretStr
+
+    from lankatax_ai.backend.config import settings
+    from lankatax_ai.backend.llm import validate_provider
+    from lankatax_ai.backend.types import LlmProvider
+
+    monkeypatch.setattr(settings, "openai_api_key", SecretStr("sk-test-123"))
+
+    validate_provider(LlmProvider.openai)
+
+
+def test_the_api_skips_provider_validation_when_deps_are_injected() -> None:
+    from fastapi.testclient import TestClient
+
+    from lankatax_ai.backend.api import create_app
+    from tests.test_api import AUTH, _harness
+
+    client = TestClient(create_app(api_deps=_harness().deps, auth_config=AUTH))
+
+    assert client.get("/health").status_code == 200

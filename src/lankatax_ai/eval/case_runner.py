@@ -6,7 +6,7 @@ import logging
 
 from lankatax_ai.eval.client import EvalClient
 from lankatax_ai.eval.errors import EvalApiError, EvalRateLimitError
-from lankatax_ai.eval.graders import grade_case, grade_step
+from lankatax_ai.eval.graders import context_facts_check, grade_case, grade_step
 from lankatax_ai.eval.types import AskResult, CaseResult, GoldenCase, StepResult
 
 __all__ = ["evaluate_case"]
@@ -43,4 +43,33 @@ async def evaluate_case(case: GoldenCase, client: EvalClient) -> CaseResult:
         if error is not None:
             break
 
+    if len(results) > 1:
+        _widen_multiturn_context(results, case)
+
     return grade_case(case, results)
+
+
+def _widen_multiturn_context(results: list[StepResult], case: GoldenCase) -> None:
+    """Re-measure retrieval misses against the whole conversation's evidence.
+
+    A follow-up may be answered from the first turn's context, so judging each
+    step against only its own evidence reports a retrieval miss that did not
+    happen.
+    """
+    evidence = list(
+        dict.fromkeys(
+            item.content
+            for step in results
+            for item in (step.response.evidence if step.response is not None else [])
+        )
+    )
+    if not evidence:
+        return
+    for step in results:
+        if not step.expected.facts:
+            continue
+        check = context_facts_check(step.expected.facts, evidence)
+        step.checks = [c for c in step.checks if c.name != "facts_in_context"] + [check]
+        step.failure_modes = [m for m in step.failure_modes if not m.startswith("context_miss")]
+        if not check.passed:
+            step.failure_modes.append(check.detail.replace("never retrieved: ", "context_miss:"))

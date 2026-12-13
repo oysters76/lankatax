@@ -25,7 +25,15 @@ from tests.eval_helpers import make_response, make_step_result
 
 pytestmark = pytest.mark.unit
 
-ALL_CHECKS = ("behavior", "reason", "citations", "sources", "facts", "forbidden")
+ALL_CHECKS = (
+    "behavior",
+    "reason",
+    "citations",
+    "sources",
+    "facts_in_context",
+    "facts",
+    "forbidden",
+)
 
 
 def _answered(*, passed: bool = True, latency_ms: int = 100, llm_calls: int = 1) -> object:
@@ -82,7 +90,8 @@ def test_rates_use_their_own_denominators() -> None:
     assert metrics.pass_rate == pytest.approx(0.6667, abs=1e-4)
     assert metrics.behavior_accuracy == pytest.approx(0.6667, abs=1e-4)
     assert metrics.citation_validity == pytest.approx(0.6667, abs=1e-4)
-    assert metrics.fact_coverage == pytest.approx(0.6667, abs=1e-4)
+    assert metrics.fact_in_context == pytest.approx(0.6667, abs=1e-4)
+    assert metrics.fact_in_answer == pytest.approx(0.6667, abs=1e-4)
     assert metrics.source_hit_rate == pytest.approx(0.6667, abs=1e-4)
     assert metrics.refusal_accuracy is None
 
@@ -292,3 +301,18 @@ def test_make_baseline_records_the_dataset_identity() -> None:
     assert stored.dataset_version == "1.0.0"
     assert isinstance(stored.created_at, datetime)
     assert stored.created_at.tzinfo is UTC
+
+
+def test_a_step_without_the_retrieval_check_is_not_in_its_denominator() -> None:
+    with_context = make_step_result(
+        checks=[
+            CheckResult(name="facts_in_context", passed=True),
+            CheckResult(name="facts", passed=True),
+        ]
+    )
+    without_context = make_step_result(checks=[CheckResult(name="facts", passed=True)])
+
+    metrics = compute_metrics([_case("a", with_context, without_context)])
+
+    assert metrics.fact_in_context == 1.0
+    assert metrics.fact_in_answer == 1.0

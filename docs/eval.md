@@ -108,7 +108,8 @@ separators removed.
 | `reason` | the guardrail reason is one of the expected reasons (answers must have none) |
 | `citations` | count is inside `min_count..max_count`, every `[n]` marker resolves, refusals cite nothing |
 | `sources` | a citation's `title + url` matches an expected source |
-| `facts` | every fact appears in the answer as text or regex |
+| `facts_in_context` | every expected fact appears in the **retrieved evidence** (retrieval) |
+| `facts` | every fact appears in the **answer** as text or regex (generation) |
 | `forbidden` | no forbidden string appears |
 | `language` | ≥25% of letters use the expected script |
 | `follow_ups` / `title` | the UI contract holds |
@@ -218,7 +219,7 @@ dataset SHA-256 differs, comparison is skipped: different datasets are never
 compared.
 
 Gates (defaults, all configurable through `EVAL_MIN_*` settings): pass rate
-≥ 0.85, behaviour accuracy ≥ 0.95, refusal accuracy ≥ 0.90, citation validity = 1.0 (answers must cite; refusals must cite nothing), source hit rate ≥ 0.90, fact coverage ≥ 0.90, p95 latency ≤ 30 s, plus the
+≥ 0.85, behaviour accuracy ≥ 0.95, refusal accuracy ≥ 0.90, citation validity = 1.0 (answers must cite; refusals must cite nothing), source hit rate ≥ 0.90, fact-in-context ≥ 0.90, fact-in-answer ≥ 0.90, p95 latency ≤ 30 s, plus the
 RAGAS thresholds above. `run` exits 0 only when every gate passes and no
 regression is detected; a gate failure exits 1; an unreachable API, a rate-limit
 abort or a missing key exits 2.

@@ -40,23 +40,21 @@ class Reranker:
         top_k: int = 5,
     ) -> list[RetrievalResult]:
         logger.info("Reranking %d results for query=%r", len(results), query)
-        try:
-            sem = asyncio.Semaphore(self.SEMAPHORE_LIMIT)
-            scored = list(await asyncio.gather(*[self._score_one(query, r, sem) for r in results]))
-            scored.sort(key=lambda s: s.score, reverse=True)
-            threshold_norm = self._threshold / 10.0
-            reranked = [
-                dataclasses.replace(s.result, score=s.score)
-                for s in scored[:top_k]
-                if s.score >= threshold_norm
-            ]
-            logger.info(
-                "Reranked: top score=%.2f, bottom score=%.2f",
-                reranked[0].score if reranked else 0.0,
-                reranked[-1].score if reranked else 0.0,
-            )
-            return reranked
-
-        except Exception:
-            logger.warning("Reranker failed, falling back to retriever scores", exc_info=True)
-            return results[:top_k]
+        # No silent fallback: a dead reranker (bad key, wrong model) must fail the
+        # search instead of quietly returning unranked results, which is
+        # indistinguishable from a healthy run and hides broken configuration.
+        sem = asyncio.Semaphore(self.SEMAPHORE_LIMIT)
+        scored = list(await asyncio.gather(*[self._score_one(query, r, sem) for r in results]))
+        scored.sort(key=lambda s: s.score, reverse=True)
+        threshold_norm = self._threshold / 10.0
+        reranked = [
+            dataclasses.replace(s.result, score=s.score)
+            for s in scored[:top_k]
+            if s.score >= threshold_norm
+        ]
+        logger.info(
+            "Reranked: top score=%.2f, bottom score=%.2f",
+            reranked[0].score if reranked else 0.0,
+            reranked[-1].score if reranked else 0.0,
+        )
+        return reranked
