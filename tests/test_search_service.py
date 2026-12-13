@@ -454,3 +454,21 @@ async def test_analytics_failure_propagates():
 
     with pytest.raises(RuntimeError, match="analytics unavailable"):
         await _run(retriever, analytics=_StubAnalytics(fail=True))
+
+
+async def test_a_failing_reranker_fails_the_search_instead_of_falling_back():
+    from lankatax_ai.backend.rag.reranker import Reranker
+
+    class _BrokenLlm:
+        def with_structured_output(self, *_args, **_kwargs):
+            class _Structured:
+                async def ainvoke(self, _messages):
+                    raise RuntimeError("invalid api key")
+
+            return _Structured()
+
+    reranker = Reranker(_BrokenLlm(), threshold=3)  # type: ignore[arg-type]
+    retriever = _StubRetriever([[_source(title="doc", kind="page")]])
+
+    with pytest.raises(RuntimeError, match="invalid api key"):
+        await _run(retriever, options=_options(rerank=True), reranker=reranker)
