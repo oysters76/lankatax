@@ -90,3 +90,29 @@ def test_page_text_is_not_lost_when_the_markup_has_no_blocks_for_it():
 
     assert "Affidavit" in text
     assert "2,000/-" in text
+
+
+def test_a_rate_table_becomes_its_own_chunk():
+    # Merged into a 2k-character chunk the table's embedding stops matching a
+    # question about one row; the corporate rate table needs its own chunk.
+    html = """
+    <div>
+      <h2>Tax Rates for Individuals</h2>
+      <p>First Rs. 1,000,000 is taxed at 6%.</p>
+      <h2>Tax Rates for Companies</h2>
+      <table>
+        <tr><th>Description</th><th>Rate</th></tr>
+        <tr><td>Standard Rate: Taxable income of a company</td><td>30%</td></tr>
+        <tr><td>Gains from a service rendered outside Sri Lanka</td><td>14%</td></tr>
+      </table>
+      <h2>Reliefs</h2>
+      <p>Personal relief is Rs. 1,800,000.</p>
+    </div>
+    """
+
+    chunks = chunk_structural(_page(html), ChunkConfig(max_tokens=40))
+
+    table_chunks = [c.content for c in chunks if "Taxable income of a company" in c.content]
+    assert len(table_chunks) == 1
+    assert "30%" in table_chunks[0]
+    assert "Personal relief" not in table_chunks[0]
