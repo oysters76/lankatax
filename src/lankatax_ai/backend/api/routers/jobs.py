@@ -23,6 +23,7 @@ from lankatax_ai.backend.api.schemas import (
 from lankatax_ai.backend.api.security import require_access
 from lankatax_ai.backend.api.utils import link
 from lankatax_ai.backend.config import settings
+from lankatax_ai.backend.jobs.dashboard import resolve_dashboard_location
 from lankatax_ai.backend.services.jobs import (
     JobDetails,
     JobFilter,
@@ -97,13 +98,16 @@ def _task_schema(task: JobTask) -> JobTaskSchema:
 
 def _details_schema(request: Request, details: JobDetails) -> JobDetailsSchema:
     links = _summary_links(request, details)
-    dashboard_url = settings.hatchet_dashboard_url
-    dashboard_tenant = settings.hatchet_dashboard_tenant
-    if dashboard_url and dashboard_tenant:
+    dashboard = resolve_dashboard_location(
+        configured_url=settings.hatchet_dashboard_url,
+        configured_tenant=settings.hatchet_dashboard_tenant,
+        token=settings.hatchet_client_token,
+    )
+    if dashboard is not None:
         # The dashboard addresses runs under the tenant, not at /runs/{id};
         # without the tenant the link would land on a blank page.
         links["dashboard"] = Link(
-            href=(f"{dashboard_url.rstrip('/')}/tenants/{dashboard_tenant}/runs/{details.id}"),
+            href=f"{dashboard.base_url}/tenants/{dashboard.tenant_id}/runs/{details.id}",
             title="Hatchet run",
         )
     return JobDetailsSchema(

@@ -141,7 +141,7 @@ Requires Docker, `uv`, Node 20+, and an OpenAI key for embeddings. Hatchet is re
 | `GOOGLE_API_KEY`, `GROQ_API_KEY`, `DEEPSEEK_API_KEY` | Optional providers; set only the one you use. |
 | `POSTGRES_*` | Database. For a host-run API set `POSTGRES_PORT=5433`; Compose maps `5433:5432`, while application containers override the host to `db:5432`. |
 | `API_AUTH_USERNAME`, `API_AUTH_PASSWORD_HASH`, `API_AUTH_SECRET` | JWT login for protected routes. The secret must be at least 32 bytes. Set `API_DOCS_REQUIRE_AUTH=false` to use Swagger in a browser locally. |
-| `HATCHET_CLIENT_TOKEN` | Required at API startup. Local workers also need `HATCHET_CLIENT_SERVER_URL=http://localhost:8888`, `HATCHET_CLIENT_HOST_PORT=localhost:7077`, and `HATCHET_CLIENT_TLS_STRATEGY=none`. |
+| `HATCHET_CLIENT_TOKEN` | Required at API startup and by every worker. A Cloud token carries the addresses and tenant; for local Hatchet Lite also set `HATCHET_CLIENT_SERVER_URL=http://localhost:8888`, `HATCHET_CLIENT_HOST_PORT=localhost:7077`, and `HATCHET_CLIENT_TLS_STRATEGY=none`. See `docs/hatchet-cloud.md`. |
 | `LANGSMITH_*` | Optional tracing. |
 | `ASK_*` | Retrieval, quota, timeout, and body limits. |
 
@@ -178,6 +178,10 @@ uv run python -m lankatax_ai.backend.jobs.worker_pipeline
 uv run uvicorn lankatax_ai.backend.api.asgi:app --reload
 ```
 
+For Hatchet Cloud instead of the local profile, skip the `local-hatchet`
+container and follow [`docs/hatchet-cloud.md`](docs/hatchet-cloud.md). The
+Cloud token carries the endpoints and tenant for host-run workers.
+
 Then the frontend:
 
 ```bash
@@ -206,11 +210,14 @@ docker compose --profile local-hatchet up -d hatchet-lite
 docker compose --profile app up --build
 ```
 
-UI on `:3000`, API on `:8000`, Hatchet on `:8888`.
+For Compose with Hatchet Cloud, set `HATCHET_CLIENT_SERVER_URL`,
+`HATCHET_CLIENT_HOST_PORT`, and `HATCHET_CLIENT_TLS_STRATEGY` in `.env` as
+described in [`docs/hatchet-cloud.md`](docs/hatchet-cloud.md), then run only
+the `app` profile. UI on `:3000`, API on `:8000`, workers on Hatchet Cloud.
 
 ## Tests and CI
 
-554 tests across 51 files. Database tests start `pgvector/pgvector:pg17` through Testcontainers, so Docker must be running. Import-boundary tests fail if FastAPI, Hatchet, or LangGraph leaks outside its adapter.
+563 tests across 52 files. Database tests start `pgvector/pgvector:pg17` through Testcontainers, so Docker must be running. Import-boundary tests fail if FastAPI, Hatchet, or LangGraph leaks outside its adapter.
 
 ```bash
 uv run ruff check .
@@ -252,7 +259,7 @@ src/lankatax_ai/
   cli/                  Typer client
 frontend/               Next.js chat UI
 prompts/                versioned prompt YAML
-tests/                  554 tests, fixtures, import-boundary checks
+tests/                  563 tests, fixtures, import-boundary checks
 alembic/                migrations
 ```
 

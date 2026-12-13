@@ -933,6 +933,31 @@ def test_job_detail_omits_the_dashboard_without_a_tenant(client: TestClient, mon
     assert "dashboard" not in body["links"]
 
 
+def test_job_detail_derives_the_dashboard_from_the_cloud_token(
+    client: TestClient, monkeypatch
+) -> None:
+    cloud_token = jwt.encode(
+        {
+            "sub": "ddd5e8d4-4701-499e-9b9e-ac3ad80f5581",
+            "server_url": "https://cloud-shard-2.us-west-2.onhatchet.run",
+            "grpc_broadcast_address": "grpc.example.test:443",
+        },
+        "x" * 32,
+        algorithm="HS256",
+    )
+    monkeypatch.setattr(settings, "hatchet_dashboard_url", None)
+    monkeypatch.setattr(settings, "hatchet_dashboard_tenant", None)
+    monkeypatch.setattr(settings, "hatchet_client_token", SecretStr(cloud_token))
+    token = _login(client)
+
+    body = client.get(f"{JOBS_URL}/run-1", headers=_auth(token)).json()
+
+    assert body["links"]["dashboard"]["href"] == (
+        "https://cloud-shard-2.us-west-2.onhatchet.run"
+        "/tenants/ddd5e8d4-4701-499e-9b9e-ac3ad80f5581/runs/run-1"
+    )
+
+
 def test_job_cancel_and_replay_return_actions(client: TestClient) -> None:
     token = _login(client)
 
