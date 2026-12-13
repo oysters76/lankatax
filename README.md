@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="LIVE_DEMO_URL">Demo</a> ·
+  <a href="LIVE_DEMO_URL">Try me</a> ·
   <a href="LOOM_URL">Walkthrough</a>
 </p>
 <!-- Replace LIVE_DEMO_URL and LOOM_URL before publishing. -->
