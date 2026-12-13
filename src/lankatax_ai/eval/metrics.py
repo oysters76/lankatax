@@ -134,11 +134,16 @@ def build_gate(metrics: Metrics, *, ragas_enabled: bool) -> Gate:
                     settings.eval_min_ragas_answer_relevancy,
                     required=True,
                 ),
+                # Reported, never gated: RAGAS factual-correctness decomposes
+                # one-sentence references into one claim and the judge scores a
+                # faithful paraphrase 0.0 (measured), so a threshold here fails
+                # correct answers. See docs/eval.md.
                 _higher(
                     "ragas_factual_correctness",
                     metrics.ragas_factual_correctness_mean,
                     settings.eval_min_ragas_factual_correctness,
-                    required=True,
+                    required=False,
+                    gating=False,
                 ),
                 _higher(
                     "ragas_context_precision",
@@ -210,7 +215,12 @@ def compare_to_baseline(
 
 
 def _higher(
-    name: str, value: float | None, threshold: float, *, required: bool = False
+    name: str,
+    value: float | None,
+    threshold: float,
+    *,
+    required: bool = False,
+    gating: bool = True,
 ) -> GateItem:
     if value is None:
         return GateItem(
@@ -218,14 +228,16 @@ def _higher(
             value=None,
             threshold=threshold,
             higher_is_better=True,
-            passed=not required,
+            passed=not required or not gating,
+            gating=gating,
         )
     return GateItem(
         name=name,
         value=_round(value),
         threshold=threshold,
         higher_is_better=True,
-        passed=value >= threshold,
+        passed=value >= threshold if gating else True,
+        gating=gating,
     )
 
 

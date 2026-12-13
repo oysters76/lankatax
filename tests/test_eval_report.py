@@ -56,6 +56,13 @@ def _gate(passed: bool = True) -> Gate:
         items=[
             GateItem(name="pass_rate", value=1.0, threshold=0.85, passed=passed),
             GateItem(name="ragas_faithfulness", value=0.9, threshold=0.85, passed=True),
+            GateItem(
+                name="ragas_factual_correctness",
+                value=0.4,
+                threshold=0.8,
+                passed=True,
+                gating=False,
+            ),
         ],
     )
 
@@ -153,6 +160,7 @@ def test_report_markdown_covers_every_section(tmp_path: Path) -> None:
     assert "## Deterministic checks" in markdown
     assert "## RAGAS metrics" in markdown
     assert "ragas_faithfulness" in markdown
+    assert "| ragas_factual_correctness | 0.400 | >= 0.800 | info |" in markdown
     assert "## Categories" in markdown
     assert "## Failure modes" in markdown
     assert "fact_failure:rate" in markdown

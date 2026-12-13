@@ -166,7 +166,7 @@ def _metrics_table(items: list[GateItem]) -> list[str]:
     lines = ["| Metric | Value | Gate | Status |", "| --- | ---: | ---: | --- |"]
     for item in items:
         comparator = ">=" if item.higher_is_better else "<="
-        status = "PASS" if item.passed else "**FAIL**"
+        status = "info" if not item.gating else ("PASS" if item.passed else "**FAIL**")
         lines.append(
             f"| {item.name} | {_fmt(item.value)} | {comparator} {_fmt(item.threshold)} | {status} |"
         )

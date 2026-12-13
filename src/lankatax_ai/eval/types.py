@@ -323,13 +323,18 @@ class Metrics(BaseModel):
 
 
 class GateItem(BaseModel):
-    """One threshold and the value measured against it."""
+    """One threshold and the value measured against it.
+
+    ``gating=False`` reports the metric without failing the run: some metrics are
+    too noisy to gate on but still worth watching.
+    """
 
     name: str
     value: float | None = None
     threshold: float
     higher_is_better: bool = True
     passed: bool = True
+    gating: bool = True
 
 
 class Gate(BaseModel):

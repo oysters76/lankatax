@@ -201,6 +201,25 @@ def test_gate_fails_when_ragas_metrics_are_expected_but_missing() -> None:
     assert gate.passed is False
 
 
+def test_factual_correctness_is_reported_but_not_gated() -> None:
+    scores = RagasScores(
+        **{
+            field: 0.95
+            for field in ("faithfulness", "answer_relevancy", "context_precision", "context_recall")
+        }
+    )
+    scores.factual_correctness = 0.1
+    metrics = compute_metrics([_case("a", _answered(), ragas=scores)])
+
+    gate = build_gate(metrics, ragas_enabled=True)
+
+    factual = next(item for item in gate.items if item.name == "ragas_factual_correctness")
+    assert factual.value == 0.1
+    assert factual.gating is False
+    assert factual.passed is True
+    assert gate.passed is True
+
+
 def test_a_passing_run_passes_the_gate() -> None:
     metrics = compute_metrics([_case("a", _answered(), ragas=RagasScores(**{f: 0.95 for f in ("faithfulness", "answer_relevancy", "factual_correctness", "context_precision", "context_recall")}))])  # fmt: skip
 
