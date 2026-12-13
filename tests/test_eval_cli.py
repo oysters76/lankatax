@@ -191,6 +191,90 @@ def test_run_rejects_an_unreadable_baseline(
     assert "not a valid baseline" in result.output
 
 
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--max-drop", "-1"],
+        ["--max-drop", "2"],
+        ["--concurrency", "0"],
+        ["--concurrency", "99"],
+        ["--timeout", "0"],
+        ["--max-retries", "-1"],
+    ],
+)
+def test_run_rejects_out_of_range_options(monkeypatch: pytest.MonkeyPatch, args: list[str]) -> None:
+    _require_ragas()
+    _patch_run(monkeypatch, _passing_run())
+
+    result = RUNNER.invoke(app, ["eval", "run", "--no-ragas", *args])
+
+    assert result.exit_code == 2, result.output
+    assert "Invalid value" in result.output
+
+
+def test_run_reports_an_unwritable_report_directory(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _require_ragas()
+    _patch_run(monkeypatch, _passing_run())
+
+    def boom(*args: Any, **kwargs: Any) -> None:
+        raise FileNotFoundError("read-only file system")
+
+    monkeypatch.setattr("lankatax_ai.cli.eval.write_report", boom)
+
+    result = RUNNER.invoke(app, ["eval", "run", "--no-ragas"])
+
+    assert result.exit_code == 2
+    assert "cannot write the report" in result.output
+    assert "Traceback" not in result.output
+
+
+def test_judge_timeout_is_separate_from_the_request_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _require_ragas()
+    seen: dict[str, Any] = {}
+
+    class _FakeScorers:
+        def __init__(self, **kwargs: Any) -> None:
+            seen["scorer"] = kwargs
+
+    async def fake_run(dataset: Any, **kwargs: Any) -> RunResult:
+        seen["run"] = kwargs
+        return _passing_run()
+
+    monkeypatch.setattr("lankatax_ai.eval.ragas_metrics.RagasScorers", _FakeScorers)
+    monkeypatch.setattr("lankatax_ai.cli.eval.run_evaluation", fake_run)
+
+    result = RUNNER.invoke(
+        app,
+        ["eval", "run", "--timeout", "3", "--ragas-timeout", "7", "--max-retries", "1"],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert seen["scorer"]["timeout"] == 7
+    assert seen["scorer"]["max_retries"] == 1
+    assert seen["run"]["timeout"] == 3
+
+
+def test_run_prints_the_distinct_ragas_errors(monkeypatch: pytest.MonkeyPatch) -> None:
+    _require_ragas()
+    run = _passing_run()
+    run.cases[0].ragas = (
+        run.cases[0].ragas
+        or __import__("lankatax_ai.eval.types", fromlist=["RagasScores"]).RagasScores()
+    )
+    run.cases[0].ragas.errors = ["factual_correctness: model definitely-not-a-model not found"]
+    _patch_run(monkeypatch, run)
+
+    result = RUNNER.invoke(app, ["eval", "run", "--no-ragas"])
+
+    assert (
+        "ragas error: factual_correctness: model definitely-not-a-model not found" in result.output
+    )
+
+
 def _patch_run(monkeypatch: pytest.MonkeyPatch, result: RunResult) -> list[dict[str, Any]]:
     calls: list[dict[str, Any]] = []
 

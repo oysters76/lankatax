@@ -112,6 +112,21 @@ def test_write_report_creates_the_three_artefacts(tmp_path: Path) -> None:
     assert (directory / "responses.jsonl").exists()
 
 
+def test_a_label_cannot_escape_the_output_directory(tmp_path: Path) -> None:
+    directory = write_report(_run(), output_dir=tmp_path, label="../../escaped")
+
+    assert directory.parent == tmp_path
+    assert ".." not in directory.parts
+    assert list(tmp_path.iterdir()) == [directory]
+
+
+def test_a_label_is_reduced_to_one_directory_name(tmp_path: Path) -> None:
+    directory = write_report(_run(), output_dir=tmp_path, label="a/b c:run")
+
+    assert directory.name.endswith("-a-b-c-run")
+    assert directory.is_dir()
+
+
 def test_report_json_keeps_metadata_cases_and_gates(tmp_path: Path) -> None:
     directory = write_report(_run(), output_dir=tmp_path, label="unit")
 

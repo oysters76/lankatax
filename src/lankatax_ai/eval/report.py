@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -18,6 +19,7 @@ from lankatax_ai.eval.types import (
 __all__ = ["write_report"]
 
 _ANSWER_PREVIEW_CHARS = 600
+_UNSAFE_LABEL_RE = re.compile(r"[^A-Za-z0-9._-]+")
 _RAGAS_FIELDS = (
     "faithfulness",
     "answer_relevancy",
@@ -30,13 +32,24 @@ _RAGAS_FIELDS = (
 def write_report(run: RunResult, *, output_dir: Path, label: str = "run") -> Path:
     """Write ``report.json``, ``report.md`` and ``responses.jsonl``; return the directory."""
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    directory = output_dir / f"{stamp}-{label}" if label else output_dir / stamp
+    suffix = _safe_label(label)
+    directory = output_dir / f"{stamp}-{suffix}" if suffix else output_dir / stamp
     directory.mkdir(parents=True, exist_ok=True)
 
     (directory / "report.json").write_text(run.model_dump_json(indent=2), encoding="utf-8")
     (directory / "report.md").write_text(_markdown(run), encoding="utf-8")
     (directory / "responses.jsonl").write_text(_jsonl(run), encoding="utf-8")
     return directory
+
+
+def _safe_label(label: str) -> str:
+    """Turn a caller-supplied label into one directory name.
+
+    Labels reach the CLI and therefore a user-controlled string; without this a
+    label such as ``../../etc`` would write outside ``--output-dir``.
+    """
+    cleaned = _UNSAFE_LABEL_RE.sub("-", label).strip(".-")
+    return cleaned.replace("..", "-")
 
 
 def _jsonl(run: RunResult) -> str:

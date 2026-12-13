@@ -69,9 +69,18 @@ def run(
     ragas_embedding_model: str | None = typer.Option(
         None, "--ragas-embedding-model", help="RAGAS embedding model"
     ),
-    concurrency: int | None = typer.Option(None, "--concurrency", help="Concurrent cases"),
-    timeout: float | None = typer.Option(None, "--timeout", help="Per-request timeout (s)"),
-    max_retries: int | None = typer.Option(None, "--max-retries", help="Retries per request"),
+    ragas_timeout: float | None = typer.Option(
+        None, "--ragas-timeout", min=1.0, help="Per-call timeout for the RAGAS judge (s)"
+    ),
+    concurrency: int | None = typer.Option(
+        None, "--concurrency", min=1, max=8, help="Concurrent cases"
+    ),
+    timeout: float | None = typer.Option(
+        None, "--timeout", min=1.0, help="Per-request timeout for /api/v1/ask (s)"
+    ),
+    max_retries: int | None = typer.Option(
+        None, "--max-retries", min=0, max=10, help="Retries per request"
+    ),
     output_dir: str | None = typer.Option(None, "--output-dir", help="Report parent directory"),
     label: str = typer.Option("run", "--label", help="Report directory suffix"),
     baseline_path: str | None = typer.Option(
@@ -80,14 +89,19 @@ def run(
     write_baseline_path: str | None = typer.Option(
         None, "--write-baseline", help="Write the baseline here when the run passes"
     ),
-    max_drop: float = typer.Option(0.05, "--max-drop", help="Allowed drop vs the baseline"),
+    max_drop: float = typer.Option(
+        0.05, "--max-drop", min=0.0, max=1.0, help="Allowed drop vs the baseline"
+    ),
 ) -> None:
     """Run every case against the API, write reports and apply the gates."""
     model = ragas_model or settings.eval_ragas_model
     embedding_model = ragas_embedding_model or settings.eval_ragas_embedding_model
-    request_timeout = timeout or settings.eval_request_timeout_seconds
+    request_timeout = settings.eval_request_timeout_seconds if timeout is None else timeout
+    judge_timeout = (
+        settings.eval_request_timeout_seconds if ragas_timeout is None else ragas_timeout
+    )
     retries = settings.eval_max_retries if max_retries is None else max_retries
-    parallel = concurrency or settings.eval_concurrency
+    parallel = settings.eval_concurrency if concurrency is None else concurrency
     endpoint = base_url or settings.eval_base_url
     reports = _path(output_dir) or _DEFAULT_REPORTS
 
@@ -125,7 +139,7 @@ def run(
         scorers = RagasScorers(
             model=model,
             embedding_model=embedding_model,
-            timeout=request_timeout,
+            timeout=judge_timeout,
             max_retries=retries,
         )
 
@@ -149,7 +163,11 @@ def run(
         typer.echo(str(error))
         raise typer.Exit(code=2) from error
 
-    directory = write_report(result, output_dir=reports, label=label)
+    try:
+        directory = write_report(result, output_dir=reports, label=label)
+    except OSError as error:
+        typer.echo(f"cannot write the report under {reports}: {error}")
+        raise typer.Exit(code=2) from error
     typer.echo(f"Report: {directory / 'report.md'}")
     if result.ragas_experiment_name:
         typer.echo(f"RAGAS experiment: {result.ragas_experiment_path}")
@@ -168,6 +186,14 @@ def run(
                 f"regression: {drift.name} {drift.current} < floor {drift.allowed_floor} "
                 f"(baseline {drift.baseline})"
             )
+
+    ragas_errors = sorted(
+        {problem for case in result.cases if case.ragas for problem in case.ragas.errors}
+    )
+    for problem in ragas_errors[:3]:
+        typer.echo(f"ragas error: {problem}")
+    if len(ragas_errors) > 3:
+        typer.echo(f"ragas error: … and {len(ragas_errors) - 3} more distinct errors")
 
     if not result.passed:
         typer.echo("FAIL")
