@@ -60,6 +60,21 @@ def test_the_shipped_dataset_loads_with_the_expected_shape() -> None:
     assert len(loaded.dataset.cases) == 43
     assert len(list(loaded.iter_steps())) == 44
     assert len(loaded.sha256) == 64
+    assert loaded.files[0] == DEFAULT_DATASET_PATH
+    assert len(loaded.files) == 10
+
+
+def test_no_dataset_file_is_too_long_to_read() -> None:
+    loaded = load_dataset(DEFAULT_DATASET_PATH)
+
+    long_files = {
+        path.name: len(path.read_text(encoding="utf-8").splitlines())
+        for path in loaded.files
+        if path.name != DEFAULT_DATASET_PATH.name
+    }
+
+    assert max(long_files.values()) <= 300, long_files
+    assert long_files, "expected the dataset to be split into case files"
 
 
 def test_the_shipped_dataset_covers_every_category() -> None:
@@ -252,14 +267,15 @@ def test_invalid_structure_raises_dataset_error(tmp_path: Path) -> None:
         load_dataset(path)
 
 
-def test_a_valid_dataset_round_trips(tmp_path: Path) -> None:
-    path = tmp_path / "ok.yaml"
-    path.write_text(
-        """version: '1.0.0'
+MANIFEST = """version: '1.0.0'
 name: minimal
 source_snapshot: 2026-12-13
 description: minimal
-cases:
+includes:
+  - cases.yaml
+"""
+
+CASE = """cases:
   - id: minimal-case
     category: rate
     description: d
@@ -274,14 +290,84 @@ cases:
       - url: https://www.ird.gov.lk/x
         quote: 18%
         accessed: 2026-12-13
-""",
-        encoding="utf-8",
-    )
+"""
+
+
+def _write_dataset(root: Path, manifest: str = MANIFEST, cases: str = CASE) -> Path:
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "cases.yaml").write_text(cases, encoding="utf-8")
+    path = root / "dataset.yaml"
+    path.write_text(manifest, encoding="utf-8")
+    return path
+
+
+def test_a_valid_dataset_round_trips(tmp_path: Path) -> None:
+    path = _write_dataset(tmp_path)
 
     loaded = load_dataset(path)
 
     assert loaded.dataset.cases[0].id == "minimal-case"
     assert loaded.sha256 == load_dataset(path).sha256
+    assert loaded.files == (path, tmp_path / "cases.yaml")
+
+
+def test_the_digest_changes_when_a_case_file_changes(tmp_path: Path) -> None:
+    path = _write_dataset(tmp_path)
+    before = load_dataset(path).sha256
+
+    (tmp_path / "cases.yaml").write_text(CASE.replace("18%.", "15%."), encoding="utf-8")
+
+    assert load_dataset(path).sha256 != before
+
+
+def test_a_missing_include_is_reported(tmp_path: Path) -> None:
+    path = _write_dataset(tmp_path)
+    (tmp_path / "cases.yaml").unlink()
+
+    with pytest.raises(DatasetError, match="cannot read dataset file"):
+        load_dataset(path)
+
+
+def test_an_include_may_not_escape_the_dataset_directory(tmp_path: Path) -> None:
+    path = _write_dataset(tmp_path, manifest=MANIFEST.replace("cases.yaml", "../cases.yaml"))
+
+    with pytest.raises(DatasetError, match="escapes the dataset directory"):
+        load_dataset(path)
+
+
+def test_an_absolute_include_is_rejected(tmp_path: Path) -> None:
+    outside = tmp_path / "outside.yaml"
+    outside.write_text(CASE, encoding="utf-8")
+    path = _write_dataset(tmp_path / "inner", manifest=MANIFEST.replace("cases.yaml", str(outside)))
+
+    with pytest.raises(DatasetError, match="must be a relative path"):
+        load_dataset(path)
+
+
+def test_a_manifest_without_includes_is_rejected(tmp_path: Path) -> None:
+    root = tmp_path / "empty"
+    root.mkdir()
+    path = root / "dataset.yaml"
+    path.write_text(MANIFEST.split("includes:")[0], encoding="utf-8")
+
+    with pytest.raises(DatasetError):
+        load_dataset(path)
+
+
+def test_duplicate_ids_across_case_files_are_rejected(tmp_path: Path) -> None:
+    manifest = MANIFEST + "  - more.yaml\n"
+    path = _write_dataset(tmp_path, manifest=manifest)
+    (tmp_path / "more.yaml").write_text(CASE, encoding="utf-8")
+
+    with pytest.raises(DatasetError, match="duplicate case id: minimal-case"):
+        load_dataset(path)
+
+
+def test_a_case_file_without_a_cases_key_is_rejected(tmp_path: Path) -> None:
+    path = _write_dataset(tmp_path, cases="id: minimal-case\n")
+
+    with pytest.raises(DatasetError):
+        load_dataset(path)
 
 
 def test_provenance_requires_a_quote_and_date() -> None:

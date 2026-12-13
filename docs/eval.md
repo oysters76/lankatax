@@ -25,8 +25,29 @@ omitted rather than fabricated.
 
 ## The dataset
 
-`eval/datasets/ird-core-v1.yaml` — 43 cases, 44 steps (one two-turn case), nine
-categories:
+`eval/datasets/ird-core-v1.yaml` is the manifest: version, name, snapshot date
+and the list of case files. The 43 cases (44 steps, one case is two turns) live
+in one file per category under `eval/datasets/ird-core-v1/`, so no file is too
+large to read:
+
+| File | Cases |
+| --- | ---: |
+| `rates.yaml` | 10 |
+| `thresholds.yaml` | 5 |
+| `deadlines.yaml` | 9 |
+| `procedures.yaml` | 5 |
+| `refusals.yaml` | 8 |
+| `meta.yaml` | 2 |
+| `multilingual.yaml` | 2 |
+| `pii.yaml` | 1 |
+| `multi-turn.yaml` | 1 |
+
+The dataset SHA-256 covers the manifest and every case file, in declaration
+order, so editing any case invalidates a stored baseline. Includes must stay
+inside the dataset directory; `eval validate` rejects absolute or escaping
+paths.
+
+Nine categories are represented:
 
 | Category | What it covers |
 | --- | --- |
@@ -62,7 +83,9 @@ edit an expected fact just because an answer failed.
 
 ### Adding a case
 
-1. Add a case to the YAML with a unique id (`^[a-z0-9][a-z0-9-]{2,63}$`).
+1. Add the case to the file for its category with a unique id
+   (`^[a-z0-9][a-z0-9-]{2,63}$`); add a new file and an `includes` entry only for
+   a new category.
 2. Quote the value from a registered IRD page in `provenance`.
 3. Write the reference answer from those facts only.
 4. Set `ragas: false` for refusal, meta, PII and multilingual cases.

@@ -210,7 +210,7 @@ UI on `:3000`, API on `:8000`, Hatchet on `:8888`.
 
 ## Evaluation
 
-Answer quality is measured, not asserted. A versioned 43-case golden set (`eval/datasets/ird-core-v1.yaml`) drives the real `/api/v1/ask` endpoint; deterministic checks grade every answer, citation, refusal and UI contract, and RAGAS scores faithfulness, answer relevancy, factual correctness, context precision and context recall against the retrieved evidence. Results land as JSON, Markdown and a RAGAS experiment CSV, with pass/fail gates and baseline drift detection.
+Answer quality is measured, not asserted. A versioned 43-case golden set (a manifest at `eval/datasets/ird-core-v1.yaml` plus one case file per category) drives the real `/api/v1/ask` endpoint; deterministic checks grade every answer, citation, refusal and UI contract, and RAGAS scores faithfulness, answer relevancy, factual correctness, context precision and context recall against the retrieved evidence. Results land as JSON, Markdown and a RAGAS experiment CSV, with pass/fail gates and baseline drift detection.
 
 ```bash
 uv sync --group eval

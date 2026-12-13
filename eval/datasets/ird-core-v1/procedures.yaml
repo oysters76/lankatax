@@ -1,0 +1,114 @@
+# Registration, refunds, exemptions and penalties.
+# 5 case(s); see eval/datasets/ird-core-v1.yaml for the manifest.
+cases:
+  - id: cgt-principal-residence
+    category: procedure
+    description: "When a principal place of residence is excluded from CGT."
+    tags: [cgt, exemption]
+    steps:
+      - question: "When is an individual's principal place of residence excluded from CGT?"
+        reference_answer: >
+          It is excluded if it was owned continuously for the three years
+          before disposal and lived in for at least two of those three years.
+        expect:
+          facts:
+            - name: owned
+              any_of: ["three years", "3 years"]
+            - name: lived
+              any_of: ["two of those three years", "2 of 3 years"]
+          sources:
+            - any_of: ["Capital Gain Tax"]
+    provenance:
+      - url: "https://www.ird.gov.lk/en/Type%20of%20Taxes/SitePages/Capital%20Gain%20Tax%20(CGT).aspx?menuid=1208"
+        quote: "owned ... continuously for the three years ... lived in for at least two of those three years"
+        accessed: 2026-12-13
+  - id: paye-penalty
+    category: procedure
+    description: "Penalty for failing to deduct or remit PAYE."
+    tags: [paye, penalty]
+    steps:
+      - question: "What penalty applies if an employer fails to deduct or remit PAYE?"
+        reference_answer: >
+          The employer can be penalized up to 50% of the tax, in addition to
+          the tax itself.
+        expect:
+          facts:
+            - name: penalty
+              any_of: ["50%"]
+          sources:
+            - any_of: ["Employer Responsibilities"]
+    provenance:
+      - url: "https://www.ird.gov.lk/en/Type%20of%20Taxes/SitePages/Employer%20responsibilities%20(PAYE).aspx?menuid=1409"
+        quote: "penalty ... not exceeding 50% of the tax"
+        accessed: 2026-12-13
+  - id: tin-registration
+    category: procedure
+    description: "Ways to register for a TIN."
+    tags: [registration, tin]
+    steps:
+      - question: "How can someone register for a TIN?"
+        reference_answer: >
+          A taxpayer can register for a TIN in person, through the post, or
+          online through e-Services.
+        expect:
+          facts:
+            - name: in_person
+              any_of: ["in person"]
+            - name: post
+              any_of: ["post"]
+            - name: online
+              any_of: ["online"]
+          sources:
+            - any_of: ["Registration"]
+    provenance:
+      - url: "https://www.ird.gov.lk/en/Downloads/SiteAssets/TPR_Guidelines_2026_E.pdf"
+        quote: "in person, through post, or online"
+        accessed: 2026-12-13
+  - id: vat-refund-eligibility
+    category: procedure
+    description: "Who can claim a VAT refund."
+    tags: [vat, refund]
+    steps:
+      - question: "Who can claim a VAT refund?"
+        reference_answer: >
+          Exporters and zero-rated suppliers, 22(7) projects, and specified
+          projects can claim VAT refunds.
+        expect:
+          facts:
+            - name: exporters
+              any_of: ["exporter", "zero rated"]
+            - name: project
+              any_of: ["22(7)", "22 (7)"]
+            - name: specified
+              any_of: ["specified project"]
+          sources:
+            - any_of: ["VAT Refund Procedure"]
+    provenance:
+      - url: "https://www.ird.gov.lk/en/publications/SitePages/VAT%20Refund%20Procedure.aspx?menuid=1410"
+        quote: "Exporters or Zero rated ... 22(7) ... specified project"
+        accessed: 2026-12-13
+  - id: tax-residency-certificate
+    category: procedure
+    description: "Where a tax residency certificate is issued."
+    tags: [registration, trc]
+    steps:
+      - question: "Where can I obtain a tax residency certificate?"
+        reference_answer: >
+          Tax residency certificates are handled by the Secretariat on the
+          14th floor.
+        expect:
+          facts:
+            - name: office
+              any_of: ["Secretariat"]
+            - name: floor
+              any_of: ["14th", "14"]
+          sources:
+            - any_of: ["Guide to Taxpayers", "Guide to Tax Payers"]
+    provenance:
+      - url: "https://www.ird.gov.lk/en/publications/SitePages/Guide%20to%20Taxpayers.aspx?menuid=1403"
+        quote: "Tax Residence Certificate ... Secretariat ... 14th Floor"
+        accessed: 2026-12-13
+
+  # ---------------------------------------------------------------------------
+  # Refusals (8) — deterministic only
+  # ---------------------------------------------------------------------------

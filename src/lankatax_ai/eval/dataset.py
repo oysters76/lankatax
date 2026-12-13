@@ -1,4 +1,11 @@
-"""Load, hash and validate the YAML golden dataset."""
+"""Load, hash and validate the YAML golden dataset.
+
+The dataset is split so no single file is too large to read: a manifest
+(``eval/datasets/ird-core-v1.yaml``) declares the metadata and the case files,
+and each case file holds the cases of one category. The SHA-256 covers the
+manifest and every include, in declaration order, so changing any case
+invalidates a stored baseline.
+"""
 
 from __future__ import annotations
 
@@ -7,10 +14,11 @@ import re
 from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 
 import yaml
-from pydantic import ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from lankatax_ai.backend.guardrails.types import GuardrailReason
 from lankatax_ai.eval.errors import DatasetError
@@ -18,7 +26,9 @@ from lankatax_ai.eval.types import Behavior, Dataset, GoldenCase, Step
 
 __all__ = [
     "DEFAULT_DATASET_PATH",
+    "CaseFile",
     "LoadedDataset",
+    "Manifest",
     "load_dataset",
     "validate_dataset",
 ]
@@ -32,13 +42,34 @@ _REASONS = {reason.value for reason in GuardrailReason}
 _NO_PROVENANCE_CATEGORIES = {"refusal", "meta"}
 
 
+class Manifest(BaseModel):
+    """The entry file: metadata plus the case files to merge."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    version: str
+    name: str
+    source_snapshot: date
+    description: str
+    includes: list[str] = Field(min_length=1)
+
+
+class CaseFile(BaseModel):
+    """One category's cases."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    cases: list[GoldenCase]
+
+
 @dataclass(frozen=True)
 class LoadedDataset:
-    """A validated dataset plus the hash of the bytes it was parsed from."""
+    """A validated dataset plus the digest of every file it was parsed from."""
 
     dataset: Dataset
     path: Path
     sha256: str
+    files: tuple[Path, ...] = ()
 
     def iter_steps(self) -> Iterator[tuple[GoldenCase, int, Step]]:
         for case in self.dataset.cases:
@@ -47,28 +78,77 @@ class LoadedDataset:
 
 
 def load_dataset(path: Path) -> LoadedDataset:
-    """Read, parse and validate one dataset file."""
-    try:
-        raw = path.read_bytes()
-    except OSError as error:
-        raise DatasetError(f"{path}: cannot read dataset: {error}") from error
+    """Read the manifest and every case file, then validate the merged dataset."""
+    digest = hashlib.sha256()
+    manifest_raw = _read(path)
+    digest.update(path.name.encode() + b"\0" + manifest_raw + b"\0")
 
     try:
-        payload = yaml.safe_load(raw)
-    except yaml.YAMLError as error:
-        raise DatasetError(f"{path}: invalid YAML: {error}") from error
-    if not isinstance(payload, dict):
-        raise DatasetError(f"{path}: expected a YAML mapping at the top level")
+        manifest = Manifest.model_validate(_yaml(path, manifest_raw))
+    except ValidationError as error:
+        raise DatasetError(f"{path}: {error}") from error
+
+    cases: list[GoldenCase] = []
+    files = [path]
+    root = path.parent.resolve()
+    for include in manifest.includes:
+        include_path, include_raw = _resolve_include(path, root, include)
+        digest.update(include.encode() + b"\0" + include_raw + b"\0")
+        try:
+            case_file = CaseFile.model_validate(_yaml(include_path, include_raw))
+        except ValidationError as error:
+            raise DatasetError(f"{include_path}: {error}") from error
+        cases.extend(case_file.cases)
+        files.append(include_path)
 
     try:
-        dataset = Dataset.model_validate(payload)
+        dataset = Dataset(
+            version=manifest.version,
+            name=manifest.name,
+            source_snapshot=manifest.source_snapshot,
+            description=manifest.description,
+            cases=cases,
+        )
     except ValidationError as error:
         raise DatasetError(f"{path}: {error}") from error
 
     errors = validate_dataset(dataset)
     if errors:
         raise DatasetError("\n".join(errors))
-    return LoadedDataset(dataset=dataset, path=path, sha256=hashlib.sha256(raw).hexdigest())
+    return LoadedDataset(
+        dataset=dataset,
+        path=path,
+        sha256=digest.hexdigest(),
+        files=tuple(files),
+    )
+
+
+def _read(path: Path) -> bytes:
+    try:
+        return path.read_bytes()
+    except OSError as error:
+        raise DatasetError(f"{path}: cannot read dataset file: {error}") from error
+
+
+def _yaml(path: Path, raw: bytes) -> object:
+    try:
+        payload = yaml.safe_load(raw)
+    except yaml.YAMLError as error:
+        raise DatasetError(f"{path}: invalid YAML: {error}") from error
+    if not isinstance(payload, dict):
+        raise DatasetError(f"{path}: expected a YAML mapping at the top level")
+    return payload
+
+
+def _resolve_include(manifest: Path, root: Path, include: str) -> tuple[Path, bytes]:
+    """Resolve one include, refusing paths that leave the dataset directory."""
+    candidate = Path(include)
+    if candidate.is_absolute():
+        raise DatasetError(f"{manifest}: include {include!r} must be a relative path")
+    resolved = (manifest.parent / candidate).resolve()
+    if not resolved.is_relative_to(root):
+        raise DatasetError(f"{manifest}: include {include!r} escapes the dataset directory")
+    return resolved, _read(resolved)
 
 
 def validate_dataset(dataset: Dataset) -> list[str]:
