@@ -9,6 +9,7 @@ import typer
 
 from lankatax_ai.cli.ask import ask
 from lankatax_ai.cli.cache import cache
+from lankatax_ai.cli.eval import eval_app
 from lankatax_ai.cli.ingest import ingest
 from lankatax_ai.cli.login import login
 from lankatax_ai.cli.scrape import scrape
@@ -58,6 +59,7 @@ app.command()(search)
 app.command()(scrape)
 app.command()(ingest)
 app.command()(cache)
+app.add_typer(eval_app, name="eval")
 
 
 if __name__ == "__main__":

@@ -177,6 +177,66 @@ async def test_returns_retriever_results():
     assert outcome.processed_query.original == QUERY
 
 
+def _source(
+    *, title: str, kind: str, score: float = 0.5, url: str = "https://ird.gov.lk/doc"
+) -> RetrievalResult:
+    return RetrievalResult(
+        chunk_id=uuid4(),
+        document_id=uuid4(),
+        content="text",
+        score=score,
+        vector_score=score,
+        keyword_score=None,
+        metadata={"document_title": title, "from_url": url, "document_kind": kind},
+    )
+
+
+async def test_recency_prior_promotes_the_current_page():
+    retriever = _StubRetriever(
+        [
+            [
+                _source(title="Gazette 2006", kind="pdf", score=0.50),
+                _source(title="Stamp Duty", kind="page", score=0.48),
+            ]
+        ]
+    )
+
+    outcome = await _run(retriever, options=_options(top_k=2, recency_prior=True))
+
+    assert [result.metadata["document_title"] for result in outcome.results] == [
+        "Stamp Duty",
+        "Gazette 2006",
+    ]
+
+
+async def test_recency_prior_is_off_by_default():
+    gazette = _source(title="Gazette 2006", kind="pdf", score=0.50)
+    page = _source(title="Stamp Duty", kind="page", score=0.48)
+    retriever = _StubRetriever([[gazette, page]])
+
+    outcome = await _run(retriever, options=_options(top_k=2))
+
+    assert outcome.results == [gazette, page]
+
+
+async def test_answer_ranking_trims_weak_and_caps_duplicates():
+    document = uuid4()
+    duplicate = [
+        RetrievalResult(uuid4(), document, "same", 0.50, None, None, {}),
+        RetrievalResult(uuid4(), document, "same", 0.49, None, None, {}),
+        RetrievalResult(uuid4(), document, "same", 0.48, None, None, {}),
+    ]
+    weak = RetrievalResult(uuid4(), uuid4(), "weak", 0.10, None, None, {})
+    retriever = _StubRetriever([[duplicate[0], duplicate[1], weak, duplicate[2]]])
+
+    outcome = await _run(
+        retriever,
+        options=_options(top_k=5, relative_score_floor=0.6, max_chunks_per_document=2),
+    )
+
+    assert [result.content for result in outcome.results] == ["same", "same"]
+
+
 async def test_forwards_options_to_retriever():
     retriever = _StubRetriever([[_result()]])
     filters = MetadataFilters(category="tax_info", doc_type="pdf")

@@ -155,6 +155,7 @@ async def ask(request: AskRequest, *, deps: AskDeps) -> AskOutcome:
         timings=dict(state.get("timings") or {}),
         follow_up_questions=_follow_up_questions(state.get("draft"), refused=refused),
         conversation_title=_conversation_title(state.get("draft"), refused=refused),
+        retrieved=retrieved,
     )
 
     if not refused:

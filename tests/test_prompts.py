@@ -600,3 +600,33 @@ def test_hub_pull_reuses_one_client_and_uses_the_sdk_cache(monkeypatch):
         ("owner/demo", False),
         ("owner/demo:latest", False),
     ]
+
+
+def test_the_input_guard_default_keeps_dated_questions_in_scope():
+    prompt = get_prompt("guard_input")
+    system = " ".join(" ".join(content.split()) for _, content in prompt.messages)
+
+    assert prompt.version == "v3"
+    assert "A date, year or period never makes a tax question out of scope" in system
+
+
+def test_the_output_guard_treats_paraphrase_and_formatting_as_equivalent():
+    prompt = get_prompt("guard_output")
+    system = " ".join(" ".join(content.split()) for _, content in prompt.messages)
+
+    assert prompt.version == "v3"
+    assert "Wording is not evidence" in system
+    assert "15 per centum" in system
+    # Grounding must not depend on which block the draft numbered.
+    assert "whether or not it is the block the sentence cites" in system
+
+
+def test_the_answer_prompt_prefers_current_documents():
+    prompt = get_prompt("answer")
+    system = " ".join(" ".join(content.split()) for _, content in prompt.messages)
+
+    assert prompt.version == "v4"
+    assert "Prefer the most recent document" in system
+    assert "do not cite the superseded document" in system
+    assert "Be complete" in system
+    assert "Reproduce the rule, including its qualifiers" in system

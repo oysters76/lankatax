@@ -75,6 +75,12 @@ class SearchOptions:
     dedup_threshold: float = limits.DEFAULT_DEDUP_THRESHOLD
     token_budget: int | None = None
     llm_provider: LlmProvider = LlmProvider.gemini
+    # Answers must use the current IRD document; a generic search may not.
+    recency_prior: bool = False
+    # Answer-side quality controls: a relative floor drops the weak tail and the
+    # cap stops near-duplicate chunks from one document filling every slot.
+    relative_score_floor: float = 0.0
+    max_chunks_per_document: int = 0
 
     def __post_init__(self) -> None:
         require_range("Top-k", self.top_k, limits.MIN_TOP_K, limits.MAX_TOP_K)
@@ -93,6 +99,8 @@ class SearchOptions:
             limits.MIN_DEDUP_THRESHOLD,
             limits.MAX_DEDUP_THRESHOLD,
         )
+        require_range("Relative score floor", self.relative_score_floor, 0.0, 1.0)
+        require_range("Max chunks per document", self.max_chunks_per_document, 0, limits.MAX_TOP_K)
         if self.token_budget is not None:
             require_range(
                 "Token budget", self.token_budget, limits.MIN_TOKEN_BUDGET, limits.MAX_TOKEN_BUDGET

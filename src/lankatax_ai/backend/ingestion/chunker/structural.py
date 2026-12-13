@@ -15,6 +15,7 @@ from lankatax_ai.backend.ingestion.types import (
     ChunkConfig,
     RawBlock,
 )
+from lankatax_ai.backend.scraper.tables import table_rows
 from lankatax_ai.backend.types import DocumentKind
 
 RAW_BLOCK_MAP: dict[str, BlockType] = {
@@ -40,10 +41,12 @@ def parse_html_to_blocks(raw_html: str) -> list[RawBlock]:
     soup = bs(raw_html, "html.parser")
     raw_blocks: list[RawBlock] = []
     for element in soup.find_all(RAW_BLOCK_MAP.keys()):
-        text = element.get_text(strip=True)
+        btype = RAW_BLOCK_MAP[element.name]
+        # A table read cell-by-cell loses which value belongs to which label;
+        # keep each row on one line instead.
+        text = table_rows(element) if btype is BlockType.table else element.get_text(strip=True)
         if not text:
             continue
-        btype = RAW_BLOCK_MAP[element.name]
         raw_blocks.append(RawBlock(block_type=btype, content=text))
     return raw_blocks
 

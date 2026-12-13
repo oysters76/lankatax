@@ -1,0 +1,22 @@
+# Golden-set manifest. The cases live in one file per category under
+# eval/datasets/ird-core-v1/; edit those, not this file. The dataset SHA-256
+# covers this manifest and every included file, so any edit invalidates a
+# stored baseline.
+version: "1.0.0"
+name: "IRD Sri Lanka golden set"
+source_snapshot: 2026-12-13
+description: >
+  Answer-quality golden set for LankaTax AI, grounded in pages fetched from
+  ird.gov.lk on 2026-12-13. Questions are synthetic; no real taxpayer data.
+  Every fact, rate and deadline is quoted from the registered source page in
+  provenance. Questions are never real client scenarios. Sinhala and Tamil are
+  out of scope: the app does not answer in those languages.
+includes:
+  - ird-core-v1/rates.yaml
+  - ird-core-v1/thresholds.yaml
+  - ird-core-v1/procedures.yaml
+  - ird-core-v1/deadlines.yaml
+  - ird-core-v1/refusals.yaml
+  - ird-core-v1/meta.yaml
+  - ird-core-v1/pii.yaml
+  - ird-core-v1/multi-turn.yaml

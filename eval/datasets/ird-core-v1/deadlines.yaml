@@ -1,0 +1,205 @@
+# Payment, filing and instalment deadlines.
+# 9 case(s); see eval/datasets/ird-core-v1.yaml for the manifest.
+cases:
+  - id: vat-payment-deadline
+    category: deadline
+    description: "Monthly VAT payment deadline."
+    tags: [vat, deadline]
+    steps:
+      - question: "When is VAT payable each month?"
+        reference_answer: >
+          VAT for a month is payable on or before the 20th day of the
+          following month.
+        expect:
+          facts:
+            - name: day
+              any_of: ["20th", "20"]
+            - name: month
+              regex: '(following|succeeding|next) month|(january|february|march|april|may|june|july|august|september|october|november|december)'
+          sources:
+            - any_of: ["Value Added Tax", "VAT"]
+    provenance:
+      - url: "https://www.ird.gov.lk/en/Type%20of%20Taxes/SitePages/Value%20Added%20Tax%20(VAT).aspx?menuid=1204"
+        quote: "on or before 20th day of the following month"
+        accessed: 2026-12-13
+  - id: vat-return-deadline
+    category: deadline
+    description: "VAT return due date and mandatory online submission."
+    tags: [vat, deadline, filing]
+    steps:
+      - question: "When is the VAT return due, and how must it be submitted?"
+        reference_answer: >
+          The return is due by the last day of the month after the taxable
+          period, and online submission through e-Services is mandatory from
+          1 July 2025.
+        expect:
+          facts:
+            - name: due
+              regex: 'last day|on or before( \d{1,2}| [a-z]+ \d{1,2})|\d{1,2}(st|nd|rd|th)? (of )?[a-z]+ \d{4}' 
+            - name: submission
+              any_of: ["e-Services", "online"]
+            - name: mandatory_from
+              any_of: ["1 July 2025", "July 1 2025", "July 1st 2025"]
+          sources:
+            - any_of: ["Value Added Tax", "VAT"]
+    provenance:
+      - url: "https://www.ird.gov.lk/en/Type%20of%20Taxes/SitePages/Value%20Added%20Tax%20(VAT).aspx?menuid=1204"
+        quote: "last day of the month after the expiry of each taxable period ... July 1st 2025 ... mandatory"
+        accessed: 2026-12-13
+  - id: paye-deadlines
+    category: deadline
+    description: "PAYE/APIT remittance and annual reporting deadlines."
+    tags: [paye, deadline]
+    steps:
+      - question: "What are an employer's PAYE/APIT remittance and annual reporting deadlines?"
+        reference_answer: >
+          Remit PAYE by the 15th day of the following month, and issue the T10
+          certificate and file the annual declaration by 30 April.
+        expect:
+          facts:
+            - name: remit
+              any_of: ["15th", "15"]
+            - name: annual
+              any_of: ["30 April", "April 30", "30th day of April"]
+            - name: form
+              any_of: ["T10", "T 10"]
+          sources:
+            - any_of: ["Employer Responsibilities"]
+    provenance:
+      - url: "https://www.ird.gov.lk/en/Type%20of%20Taxes/SitePages/Employer%20responsibilities%20(PAYE).aspx?menuid=1409"
+        quote: "15th day of the month immediately following ... 30th day of April ... T 10"
+        accessed: 2026-12-13
+  - id: income-tax-return-deadline
+    category: deadline
+    description: "Income tax return and statement of estimated tax due dates."
+    tags: [income-tax, deadline]
+    steps:
+      - question: "When are the income tax return and statement of estimated tax due?"
+        reference_answer: >
+          The statement of estimated tax is due by 15 August and the return by
+          30 November of the next succeeding year.
+        expect:
+          facts:
+            - name: return
+              regex: '30 november|30th day|eight months after|8 months after' 
+            - name: set
+              any_of: ["15 August", "August 15", "15th day of the month of August"]
+          sources:
+            - any_of: ["Income Tax"]
+    provenance:
+      - url: "https://www.ird.gov.lk/en/Type%20of%20Taxes/SitePages/Income%20Tax.aspx?menuid=1201"
+        quote: "30th day of the month of November ... 15th day of the month of August"
+        accessed: 2026-12-13
+  - id: income-tax-instalments
+    category: deadline
+    description: "Quarterly income tax instalment dates."
+    tags: [income-tax, deadline]
+    steps:
+      - question: "When are the quarterly income tax instalments due?"
+        reference_answer: >
+          Instalments are due on 15 August, 15 November, 15 February and
+          15 May.
+        expect:
+          facts:
+            - name: aug
+              any_of: ["15 August", "August 15", "15th day of August"]
+            - name: nov
+              any_of: ["15 November", "November 15", "15th day of November"]
+            - name: feb
+              any_of: ["15 February", "February 15", "15th day of February"]
+            - name: may
+              any_of: ["15 May", "May 15", "15th day of May"]
+          sources:
+            - any_of: ["Income Tax", "IIT"]
+    provenance:
+      - url: "https://www.ird.gov.lk/en/Type%20of%20Taxes/SitePages/Income%20Tax.aspx?menuid=1201"
+        quote: "15th day of August ... November ... February ... May"
+        accessed: 2026-12-13
+  - id: cgt-deadline
+    category: deadline
+    description: "CGT payment and return deadline after realizing an asset."
+    tags: [cgt, deadline]
+    steps:
+      - question: >
+          When must CGT be paid and the return filed after realizing an
+          investment asset?
+        reference_answer: >
+          The CGT return must be filed and the tax paid within 30 days after
+          the end of the calendar month in which the asset was realized.
+        expect:
+          facts:
+            - name: days
+              any_of: ["30 days", "1 month"]
+            - name: month
+              any_of: ["end of the calendar month", "calendar month"]
+          sources:
+            - any_of: ["Capital Gain Tax"]
+    provenance:
+      - url: "https://www.ird.gov.lk/en/Type%20of%20Taxes/SitePages/Capital%20Gain%20Tax%20(CGT).aspx?menuid=1208"
+        quote: "not later than 30 days after the end of the relevant calendar month"
+        accessed: 2026-12-13
+  - id: sscl-return-deadline
+    category: deadline
+    description: "SSCL return deadline."
+    tags: [sscl, deadline]
+    steps:
+      - question: "When is the SSCL return due?"
+        reference_answer: >
+          The SSCL return is due by the 20th day of the month after the end of
+          the quarter.
+        expect:
+          facts:
+            - name: day
+              any_of: ["20th", "20"]
+            - name: month
+              regex: '(following|succeeding|next) month|(january|february|march|april|may|june|july|august|september|october|november|december)' 
+          sources:
+            - any_of: ["Social Security Contribution Levy", "SSCL"]
+    provenance:
+      - url: "https://www.ird.gov.lk/en/type%20of%20taxes/sitepages/social%20security%20contribution%20levy%20(sscl).aspx?menuid=1207"
+        quote: "20th day of the following month of the end of that relevant quarter"
+        accessed: 2026-12-13
+  - id: vat-registration-deadline
+    category: deadline
+    description: "VAT registration deadline and form."
+    tags: [vat, registration]
+    steps:
+      - question: >
+          How long does a business have to register for VAT after becoming
+          liable, and which form is used?
+        reference_answer: >
+          Apply on form TPR_005_E no later than fifteen days from the date the
+          business became liable.
+        expect:
+          facts:
+            - name: days
+              any_of: ["15 days", "fifteen days"]
+            - name: form
+              any_of: ["TPR_005_E", "TPR_005"]
+          sources:
+            - any_of: ["Value Added Tax", "VAT"]
+    provenance:
+      - url: "https://www.ird.gov.lk/en/Type%20of%20Taxes/SitePages/Value%20Added%20Tax%20(VAT).aspx?menuid=1204"
+        quote: "not later than fifteen days ... TPR_005_E"
+        accessed: 2026-12-13
+  - id: stamp-duty-compounding
+    category: deadline
+    description: "When compounded stamp duty is remitted."
+    tags: [stamp-duty, deadline]
+    steps:
+      - question: "When must compounded stamp duty be remitted?"
+        reference_answer: >
+          Compounded stamp duty is remitted quarterly, within 15 days from the
+          end of the quarter.
+        expect:
+          facts:
+            - name: frequency
+              any_of: ["quarterly"]
+            - name: days
+              any_of: ["15 days"]
+          sources:
+            - any_of: ["Stamp Duty"]
+    provenance:
+      - url: "https://www.ird.gov.lk/en/Type%20of%20Taxes/SitePages/StampDuty.aspx?menuid=1209"
+        quote: "quarterly within 15 days from the end of the quarter"
+        accessed: 2026-12-13

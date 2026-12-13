@@ -1,0 +1,108 @@
+# Registration, relief and exemption thresholds.
+# 5 case(s); see eval/datasets/ird-core-v1.yaml for the manifest.
+cases:
+  - id: vat-registration-threshold
+    category: threshold
+    description: "VAT registration threshold for a business."
+    tags: [vat, threshold]
+    steps:
+      - question: "What is the VAT registration threshold for a business in Sri Lanka?"
+        reference_answer: >
+          A business must register for VAT when taxable supplies exceed
+          Rs 15 million for a quarter or Rs 60 million over 12 months.
+        expect:
+          facts:
+            - name: quarter
+              any_of: ["15 million", "15000000"]
+            - name: year
+              any_of: ["60 million", "60000000"]
+          sources:
+            - any_of: ["Value Added Tax"]
+    provenance:
+      - url: "https://www.ird.gov.lk/en/Type%20of%20Taxes/SitePages/Value%20Added%20Tax%20(VAT).aspx?menuid=1204"
+        quote: "exceeds Rs. 15 million for a quarter, exceeds Rs. 60 million for 12 months"
+        accessed: 2026-12-13
+  - id: vat-financial-services-threshold
+    category: threshold
+    description: "VAT registration threshold for financial services."
+    tags: [vat, threshold]
+    steps:
+      - question: "What is the VAT registration threshold for financial services?"
+        reference_answer: >
+          Financial services must register for VAT above Rs 3 million per
+          quarter or Rs 12 million per annum.
+        expect:
+          facts:
+            - name: quarter
+              any_of: ["3 million", "3000000"]
+            - name: year
+              any_of: ["12 million", "12000000"]
+          sources:
+            - any_of: ["Value Added Tax"]
+    provenance:
+      - url: "https://www.ird.gov.lk/en/Type%20of%20Taxes/SitePages/Value%20Added%20Tax%20(VAT).aspx?menuid=1204"
+        quote: "exceeds Rs. 3 million per quarter, exceeds Rs. 12 million per annum"
+        accessed: 2026-12-13
+  - id: personal-relief-2025-26
+    category: threshold
+    description: "Personal relief for a resident individual from 1 April 2025."
+    tags: [income-tax, relief]
+    steps:
+      - question: >
+          How much personal relief can a resident individual claim for the
+          2025/2026 year of assessment?
+        reference_answer: >
+          The personal relief is Rs 1,800,000 for a year of assessment
+          commencing on or after 1 April 2025.
+        expect:
+          facts:
+            - name: relief
+              any_of: ["1800000", "1.8 million"]
+          sources:
+            - any_of: ["Income Tax"]
+    provenance:
+      - url: "https://www.ird.gov.lk/en/Type%20of%20Taxes/SitePages/Income%20Tax.aspx?menuid=1201"
+        quote: "Rs. 1,800,000, for each year of assessment commencing on or after April 1, 2025"
+        accessed: 2026-12-13
+  - id: cgt-small-gains-exemption
+    category: threshold
+    description: "CGT exemption for small gains of a resident individual."
+    tags: [cgt, threshold]
+    steps:
+      - question: "Is there a CGT exemption for small gains for a resident individual?"
+        reference_answer: >
+          A resident individual is exempt where the gain does not exceed
+          Rs 50,000 and total gains do not exceed Rs 600,000 in the year.
+        expect:
+          facts:
+            - name: gain
+              any_of: ["50000", "50,000"]
+            - name: total
+              any_of: ["600000", "600,000"]
+          sources:
+            - any_of: ["Capital Gain Tax"]
+    provenance:
+      - url: "https://www.ird.gov.lk/en/Type%20of%20Taxes/SitePages/Capital%20Gain%20Tax%20(CGT).aspx?menuid=1208"
+        quote: "does not exceed Rs.50,000 ... total gains does not exceed Rs.600,000"
+        accessed: 2026-12-13
+  - id: sscl-threshold
+    category: threshold
+    description: "When SSCL registration is required."
+    tags: [sscl, threshold]
+    steps:
+      - question: "When must a person register for SSCL?"
+        reference_answer: >
+          Registration is required when turnover exceeds Rs 15 million in a
+          quarter or Rs 60 million over four consecutive quarters.
+        expect:
+          facts:
+            - name: quarter
+              any_of: ["15 million", "15000000"]
+            - name: four_quarters
+              any_of: ["60 million", "60000000"]
+          sources:
+            - any_of: ["Social Security Contribution Levy", "SSCL"]
+    provenance:
+      - url: "https://www.ird.gov.lk/en/type%20of%20taxes/sitepages/social%20security%20contribution%20levy%20(sscl).aspx?menuid=1207"
+        quote: "aggregate ... Rs. 15,000,000/- ... four quarters ... Rs. 60,000,000/-"
+        accessed: 2026-12-13

@@ -59,6 +59,30 @@ def test_title_extraction(parsed_page):
     assert result.title == expected_title
 
 
+def test_table_rows_stay_on_one_line():
+    """A rate must stay attached to the label it belongs to."""
+    html = """
+    <html><head><title>Tax Chart</title></head><body>
+    <div id="ctl00_PlaceHolderMain">
+      <h2>Tax Rates for Companies</h2>
+      <table>
+        <thead><tr><th colspan="2">Standard Rate</th></tr></thead>
+        <tbody>
+          <tr><td>Taxable income of a company</td><td>30%</td></tr>
+          <tr><td>Other</td><td>14%</td></tr>
+        </tbody>
+      </table>
+    </div></body></html>
+    """
+    result = AsyncCrawler().parse_page(html, "https://www.ird.gov.lk")
+
+    assert "Standard Rate" in result.text
+    assert "Taxable income of a company | 30%" in result.text
+    assert "Other | 14%" in result.text
+    # The chunker reads table blocks from the markup, so it must survive.
+    assert "<table" in result.raw_html
+
+
 def test_fallback_to_body():
     """When no content selectors match, parse_page should fall back to body text."""
     html = "<html><body><p>Some tax content here</p></body></html>"

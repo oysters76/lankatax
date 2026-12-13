@@ -21,6 +21,7 @@ pytestmark = pytest.mark.unit
 PACKAGE_ROOT = Path(__file__).parent.parent / "src" / "lankatax_ai"
 BACKEND = PACKAGE_ROOT / "backend"
 API = BACKEND / "api"
+EVAL = PACKAGE_ROOT / "eval"
 
 
 def _python_files(root: Path) -> list[Path]:
@@ -100,3 +101,11 @@ def test_services_do_not_import_the_hatchet_adapter() -> None:
 def test_langgraph_is_confined_to_the_chat_package() -> None:
     offenders = _offenders(BACKEND, {"langgraph"}, allowed=BACKEND / "chat")
     assert not offenders, "LangGraph belongs in backend/chat only:\n" + "\n".join(offenders)
+
+
+def test_eval_package_is_framework_free() -> None:
+    offenders = _offenders(EVAL, {"fastapi", "typer", "rich", "langgraph", "hatchet_sdk"})
+
+    assert not offenders, (
+        "eval must not depend on transport or orchestration frameworks:\n" + "\n".join(offenders)
+    )

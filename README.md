@@ -208,9 +208,23 @@ docker compose --profile app up --build
 
 UI on `:3000`, API on `:8000`, Hatchet on `:8888`.
 
+## Evaluation
+
+Answer quality is measured, not asserted. A versioned 41-case golden set (a manifest at `eval/datasets/ird-core-v1.yaml` plus one case file per category) drives the real `/api/v1/ask` endpoint; deterministic checks grade every answer, citation, refusal and UI contract, and RAGAS scores faithfulness, answer relevancy, factual correctness, context precision and context recall against the retrieved evidence. Results land as JSON, Markdown and a RAGAS experiment CSV, with pass/fail gates and baseline drift detection.
+
+```bash
+uv sync --group eval
+uv run lankatax eval validate
+
+# Point at a dedicated eval API process with raised ASK_RATE_LIMIT_* quotas.
+uv run lankatax eval run --base-url http://127.0.0.1:8000 --ragas
+```
+
+`--no-ragas` skips the judge model and its key; the deterministic gates still apply. See [docs/eval.md](docs/eval.md) for the dataset, metric definitions, thresholds, baselines and limitations.
+
 ## Tests and CI
 
-554 tests across 51 files. Database tests start `pgvector/pgvector:pg17` through Testcontainers, so Docker must be running. Import-boundary tests fail if FastAPI, Hatchet, or LangGraph leaks outside its adapter.
+672 tests across 60 files. Database tests start `pgvector/pgvector:pg17` through Testcontainers, so Docker must be running. Import-boundary tests fail if FastAPI, Hatchet, or LangGraph leaks outside its adapter.
 
 ```bash
 uv run ruff check .
@@ -252,7 +266,7 @@ src/lankatax_ai/
   cli/                  Typer client
 frontend/               Next.js chat UI
 prompts/                versioned prompt YAML
-tests/                  554 tests, fixtures, import-boundary checks
+tests/                  672 tests, fixtures, import-boundary checks
 alembic/                migrations
 ```
 
