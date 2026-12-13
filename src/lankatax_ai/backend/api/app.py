@@ -27,6 +27,7 @@ from lankatax_ai.backend.api.security import AuthConfig, require_access
 from lankatax_ai.backend.api.utils import error_payload
 from lankatax_ai.backend.config import settings
 from lankatax_ai.backend.db.session import dispose_engine
+from lankatax_ai.backend.llm import validate_providers
 
 __all__ = ["create_app"]
 
@@ -54,7 +55,14 @@ def create_app(
 ) -> FastAPI:
     """Build the app; tests pass fakes, production reads settings."""
     resolved_auth = auth_config or AuthConfig.from_settings(settings)
-    resolved_deps = api_deps or build_api_deps(auth=resolved_auth)
+    if api_deps is None:
+        # Production wiring: a provider that cannot authenticate is a boot
+        # failure, not a surprise in the middle of an answer. Tests inject deps
+        # and never reach this.
+        validate_providers()
+        resolved_deps = build_api_deps(auth=resolved_auth)
+    else:
+        resolved_deps = api_deps
     protected_docs = (
         settings.api_docs_require_auth if docs_require_auth is None else docs_require_auth
     )

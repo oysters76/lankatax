@@ -8,6 +8,8 @@ from pathlib import Path
 import typer
 
 from lankatax_ai.backend.config import settings
+from lankatax_ai.backend.llm import ProviderConfigurationError, validate_provider
+from lankatax_ai.backend.types import LlmProvider
 from lankatax_ai.eval.dataset import DEFAULT_DATASET_PATH, LoadedDataset, load_dataset
 from lankatax_ai.eval.errors import DatasetError, EvalError
 from lankatax_ai.eval.metrics import make_baseline
@@ -111,9 +113,14 @@ def run(
         typer.echo(_INSTALL_HINT)
         raise typer.Exit(code=2) from error
 
-    if ragas and not settings.openai_api_key.get_secret_value():
-        typer.echo(_KEY_HINT)
-        raise typer.Exit(code=2)
+    if ragas:
+        # Only the RAGAS path uses a model from this process; with --no-ragas the
+        # harness is a pure HTTP client and needs no key.
+        try:
+            validate_provider(LlmProvider.openai)
+        except ProviderConfigurationError as error:
+            typer.echo(f"{_KEY_HINT} ({error})")
+            raise typer.Exit(code=2) from error
 
     try:
         loaded = load_dataset(_path(dataset) or DEFAULT_DATASET_PATH)
@@ -186,6 +193,23 @@ def run(
                 f"regression: {drift.name} {drift.current} < floor {drift.allowed_floor} "
                 f"(baseline {drift.baseline})"
             )
+
+    retrieval_misses = sum(
+        1
+        for case in result.cases
+        for step in case.steps
+        if any(c.name == "facts_in_context" and not c.passed for c in step.checks)
+    )
+    generation_misses = sum(
+        1
+        for case in result.cases
+        for step in case.steps
+        if any(c.name == "facts" and not c.passed for c in step.checks)
+    )
+    typer.echo(
+        f"fact misses: {retrieval_misses} never retrieved, "
+        f"{generation_misses} retrieved but not used"
+    )
 
     ragas_errors = sorted(
         {problem for case in result.cases if case.ragas for problem in case.ragas.errors}
