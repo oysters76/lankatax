@@ -41,10 +41,6 @@ large to read:
 | `pii.yaml` | 1 |
 | `multi-turn.yaml` | 1 |
 
-`ird-core-v1/multilingual.yaml` holds two Sinhala/Tamil cases but is deliberately
-**not** in `includes`: the app does not answer in those languages yet, so they
-would fail for a known product gap. Add the file back when it does.
-
 The dataset SHA-256 covers the manifest and every case file, in declaration
 order, so editing any case invalidates a stored baseline. Includes must stay
 inside the dataset directory; `eval validate` rejects absolute or escaping
@@ -246,8 +242,8 @@ artefacts.
 - Multi-turn cases are scored by RAGAS as one combined row (combined question,
   response, reference and deduplicated evidence); deterministic checks still run
   per step.
-- Refusals, meta and PII cases are deterministic-only; Sinhala and Tamil are out of
-  scope until the app answers in those languages.
+- Refusals, meta and PII cases are deterministic-only. Sinhala and Tamil are out
+  of scope: the app does not answer in those languages, so no cases cover them.
 - Context metrics use the evidence returned by `include_evidence`. An older API
   that ignores the flag yields `ragas skipped: no evidence` and fails the RAGAS
   gate instead of scoring citation snippets as if they were the full context.

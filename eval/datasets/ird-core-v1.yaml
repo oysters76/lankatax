@@ -9,9 +9,8 @@ description: >
   Answer-quality golden set for LankaTax AI, grounded in pages fetched from
   ird.gov.lk on 2026-12-13. Questions are synthetic; no real taxpayer data.
   Every fact, rate and deadline is quoted from the registered source page in
-  provenance. Questions are never real client scenarios. Sinhala and Tamil cases
-  live in ird-core-v1/multilingual.yaml but stay out of `includes` until the app
-  answers in those languages.
+  provenance. Questions are never real client scenarios. Sinhala and Tamil are
+  out of scope: the app does not answer in those languages.
 includes:
   - ird-core-v1/rates.yaml
   - ird-core-v1/thresholds.yaml
