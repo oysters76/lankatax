@@ -341,3 +341,31 @@ def test_a_request_error_fails_the_step_without_grading() -> None:
     assert result.checks == []
     assert result.error == "503: unavailable"
     assert result.failure_modes == ["request_error"]
+
+
+def test_sources_match_through_underscores_and_hyphens() -> None:
+    expect = Expectation(
+        facts=[Fact(name="rate", any_of=["30%"])],
+        sources=[SourceRule(any_of=["Tax Chart"])],
+    )
+    response = make_response(
+        answer="The rate is 30% [1].",
+        citations=[
+            make_citation(title="tax_chart_2526", url="https://ird.gov.lk/tax_chart_2526.aspx")
+        ],
+    )
+
+    assert _check(_grade(expect, response), "sources").passed
+
+
+def test_sources_still_reject_an_unrelated_document() -> None:
+    expect = Expectation(
+        facts=[Fact(name="rate", any_of=["30%"])],
+        sources=[SourceRule(any_of=["Tax Chart"])],
+    )
+    response = make_response(
+        answer="The rate is 30% [1].",
+        citations=[make_citation(title="VAT notice 2026", url="https://ird.gov.lk/vat.pdf")],
+    )
+
+    assert not _check(_grade(expect, response), "sources").passed
