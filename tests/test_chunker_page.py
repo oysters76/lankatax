@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import date
+
 import pytest
 
 from lankatax_ai.backend.db.models import Document
@@ -64,3 +66,27 @@ def test_a_table_row_keeps_its_label_and_value_together():
     assert "Taxable income of a company | 30%" in text
     assert "Standard Rate" in text
     assert "Companies" in text
+
+
+def test_chunk_metadata_carries_the_publication_date():
+    page = _page("<div><h2>Title</h2><p>Body text for the chunk.</p></div>")
+    page.published_at = date(2026, 6, 3)
+    page.date_precision = "day"
+
+    chunk = chunk_structural(page, ChunkConfig())[0]
+
+    assert chunk.citation.published_at == "2026-06-03"
+    assert chunk.citation.date_precision == "day"
+
+
+def test_page_text_is_not_lost_when_the_markup_has_no_blocks_for_it():
+    # IRD rows are sometimes bare text with <br>, which the block parser skips.
+    raw_html = "<div><p>Introduction only.</p>Affidavit<br>50/-<br>Notary<br>2,000/-</div>"
+    page = _page(raw_html)
+    page.raw_text = "Introduction only.\nAffidavit\n50/-\nNotary\n2,000/-"
+
+    chunks = chunk_structural(page, ChunkConfig())
+    text = "\n".join(chunk.content for chunk in chunks)
+
+    assert "Affidavit" in text
+    assert "2,000/-" in text
