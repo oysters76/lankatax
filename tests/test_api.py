@@ -34,7 +34,7 @@ from lankatax_ai.backend.guardrails import (
     QuotaLimiter,
     RateLimitRule,
 )
-from lankatax_ai.backend.ingestion.types import EmbeddingPolicy, IngestionStatus
+from lankatax_ai.backend.ingestion.types import IngestionStatus
 from lankatax_ai.backend.memory import InMemoryConversationStore, Turn
 from lankatax_ai.backend.rag.evidence import Evidence
 from lankatax_ai.backend.rag.types import RetrievalResult
@@ -213,7 +213,7 @@ class _FakeRetriever:
     def __init__(self, error: Exception | None = None) -> None:
         self._error = error
 
-    async def search(self, query, *, mode, top_k, filters, include_embeddings):
+    async def search(self, query, *, mode, top_k, candidate_k=None, filters, include_embeddings):
         if self._error is not None:
             raise self._error
         return [_result()][:top_k]
@@ -379,7 +379,7 @@ def _harness(
         ingest=IngestDeps(
             repository_factory=lambda _session: _FakeIngestRepository(),  # type: ignore[arg-type]
             embeddings=_FakeEmbeddings(),
-            embedding_policy=EmbeddingPolicy(),
+            embedding_batch_max_tokens=8000,
             corpus_finalizer=_fake_finalizer,
         ),
         auth=AUTH,

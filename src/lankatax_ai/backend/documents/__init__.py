@@ -25,6 +25,7 @@ from lankatax_ai.backend.documents.store import (
     get_known_urls,
     get_pending_document_ids,
     get_scrape_status,
+    quarantine_document,
     save_documents,
     update_ingested_hash,
 )
@@ -42,6 +43,7 @@ __all__ = [
     "get_pending_document_ids",
     "get_scrape_status",
     "page_numbers",
+    "quarantine_document",
     "save_documents",
     "split_pages",
     "strip_page_markers",

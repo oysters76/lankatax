@@ -6,7 +6,7 @@ from lankatax_ai.backend.documents.page_marker import (
     split_pages,
     strip_page_markers,
 )
-from lankatax_ai.backend.ingestion.chunker.structural import chunk_structural
+from lankatax_ai.backend.ingestion.chunker import chunk_document
 from lankatax_ai.backend.ingestion.types import ChunkConfig
 from tests.helpers import make_document
 
@@ -81,7 +81,7 @@ def test_structural_pdf_chunks_keep_page_citations_and_clean_content():
         raw_html="",
     )
 
-    chunks = chunk_structural(doc, ChunkConfig())
+    chunks = chunk_document(doc, ChunkConfig())
 
     assert chunks
     assert all("<!--PAGE" not in chunk.content for chunk in chunks)

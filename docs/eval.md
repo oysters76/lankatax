@@ -1,7 +1,7 @@
 # Golden-set evaluation
 
 LankaTax answers must be correct, grounded in the IRD corpus, cited, and refused
-when the documents don't cover the question. The 554 unit/API/pipeline tests
+when the documents don't cover the question. The 754 unit/API/pipeline tests
 prove the plumbing; this harness measures the answers.
 
 It exercises `POST /api/v1/ask` end to end (guardrails, retrieval, generation,

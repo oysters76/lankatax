@@ -4,9 +4,9 @@ import dataclasses
 from datetime import UTC, date, datetime
 from typing import Any
 
-from sqlalchemy import Select
+from sqlalchemy import Select, and_, or_
 
-from lankatax_ai.backend.db.models import Chunk, Document
+from lankatax_ai.backend.db.models import Document
 
 
 @dataclasses.dataclass
@@ -26,14 +26,9 @@ class MetadataFilters:
 def apply_metadata_filters[RowT: tuple[Any, ...]](
     stmt: Select[RowT], filters: MetadataFilters
 ) -> Select[RowT]:
-    """Apply metadata WHERE clauses to an existing SQLAlchemy select statement.
-
-    Joins chunks → documents when any filter is set, then adds WHERE clauses.
-    """
+    """Apply metadata WHERE clauses to a select already joined to ``documents``."""
     if not filters.has_any:
         return stmt
-
-    stmt = stmt.join(Document, Chunk.document_id == Document.id)
 
     if filters.category:
         stmt = stmt.where(Document.category == filters.category)
@@ -43,12 +38,22 @@ def apply_metadata_filters[RowT: tuple[Any, ...]](
 
     if filters.after:
         after_dt = datetime(filters.after.year, filters.after.month, filters.after.day, tzinfo=UTC)
-        stmt = stmt.where(Document.scraped_at >= after_dt)
+        stmt = stmt.where(
+            or_(
+                Document.published_at >= filters.after,
+                and_(Document.published_at.is_(None), Document.scraped_at >= after_dt),
+            )
+        )
 
     if filters.before:
         before_dt = datetime(
             filters.before.year, filters.before.month, filters.before.day, 23, 59, 59, tzinfo=UTC
         )
-        stmt = stmt.where(Document.scraped_at <= before_dt)
+        stmt = stmt.where(
+            or_(
+                Document.published_at <= filters.before,
+                and_(Document.published_at.is_(None), Document.scraped_at <= before_dt),
+            )
+        )
 
     return stmt

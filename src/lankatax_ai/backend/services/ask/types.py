@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 from collections.abc import Callable, Mapping
+from datetime import date
 from typing import Any, Protocol
 
 from lankatax_ai.backend.config import settings
@@ -81,6 +82,7 @@ class Citation:
     score: float
     page_start: int | None = None
     page_end: int | None = None
+    published_at: date | None = None
     truncated: bool = False
 
 

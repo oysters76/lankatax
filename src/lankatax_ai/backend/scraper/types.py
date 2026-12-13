@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+from datetime import datetime
 from enum import Enum
 
 import httpx
@@ -32,6 +33,8 @@ class AsyncCrawlerParsedPage:
     text: str
     raw_html: str
     pdf_links: list[str]
+    published_at: datetime | None = None
+    published_source: str | None = None
 
 
 @dataclasses.dataclass

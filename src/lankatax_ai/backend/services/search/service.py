@@ -16,8 +16,10 @@ from lankatax_ai.backend.rag.context_builder import ContextBuilder
 from lankatax_ai.backend.rag.query_preprocessor import QueryPreprocessor
 from lankatax_ai.backend.rag.ranking import (
     SourcePrior,
+    apply_lexical_prior,
     apply_source_prior,
     diversify,
+    prefer_fresh,
     trim_weak,
 )
 from lankatax_ai.backend.rag.types import RetrievalResult
@@ -74,6 +76,7 @@ async def search(
                     text,
                     mode=options.mode,
                     top_k=options.top_k,
+                    candidate_k=options.candidate_k,
                     filters=options.filters,
                     include_embeddings=options.include_context,
                 )
@@ -97,7 +100,10 @@ async def search(
         results = trim_weak(results, floor_ratio=options.relative_score_floor)
 
     if options.recency_prior and results and not cache_hit:
-        results = apply_source_prior(results, SourcePrior(current_year=datetime.now(UTC).year))
+        current_year = datetime.now(UTC).year
+        results = apply_source_prior(results, SourcePrior(current_year=current_year))
+        results = prefer_fresh(results, current_year=current_year)
+        results = apply_lexical_prior(results, processed.expanded)
 
     if options.max_chunks_per_document > 0 and results:
         results = diversify(

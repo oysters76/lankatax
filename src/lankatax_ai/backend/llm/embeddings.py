@@ -16,4 +16,5 @@ def build_embeddings() -> OpenAIEmbeddings:
     return OpenAIEmbeddings(
         model=EMBEDDING_MODEL,
         api_key=settings.openai_api_key,
+        max_retries=settings.embedding_max_retries,
     )

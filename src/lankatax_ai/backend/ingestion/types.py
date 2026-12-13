@@ -1,19 +1,17 @@
 import dataclasses
-from collections.abc import Callable
 from enum import Enum
 from typing import Protocol
 from uuid import UUID
 
 from lankatax_ai.backend.db.models import Document
-from lankatax_ai.backend.types import ChunkStrategy, DocumentKind
+from lankatax_ai.backend.types import DocumentKind
 
 
 class BlockType(Enum):
     heading = "heading"
     paragraph = "paragraph"
     table = "table"
-    ordered_list_block = "olist"
-    unordered_list_block = "ulist"
+    list = "list"
     caption = "caption"
 
 
@@ -25,12 +23,8 @@ class ChunkCitationMeta:
     order: int = 0
     page_start: int | None = None
     page_end: int | None = None
-
-
-@dataclasses.dataclass
-class RawBlock:
-    block_type: BlockType
-    content: str
+    heading_path: list[str] = dataclasses.field(default_factory=list)
+    boundary: str | None = None
 
 
 @dataclasses.dataclass
@@ -38,7 +32,6 @@ class Chunk:
     content: str
     citation: ChunkCitationMeta
     token_count: int
-    chunk_strategy: ChunkStrategy
     embedding: list[float] | None = None
 
 
@@ -46,33 +39,12 @@ class Chunk:
 class ChunkConfig:
     max_tokens: int = 512
     overlap_tokens: int = 75
-    strategy: ChunkStrategy = ChunkStrategy.structural
-
-
-@dataclasses.dataclass(frozen=True, slots=True)
-class RetryPolicy:
-    max_retries: int = 3
-    backoff_base_seconds: float = 1.0
-    backoff_max_seconds: float = 10.0
-    jitter_ratio: float = 0.2
 
     def __post_init__(self) -> None:
-        if self.max_retries < 0:
-            raise ValueError("max_retries must not be negative")
-        if self.backoff_base_seconds < 0 or self.backoff_max_seconds < 0:
-            raise ValueError("backoff durations must not be negative")
-        if not 0 <= self.jitter_ratio <= 1:
-            raise ValueError("jitter_ratio must be between 0 and 1")
-
-
-@dataclasses.dataclass(frozen=True, slots=True)
-class EmbeddingPolicy:
-    max_batch_tokens: int = 8000
-    retry: RetryPolicy = dataclasses.field(default_factory=RetryPolicy)
-
-    def __post_init__(self) -> None:
-        if self.max_batch_tokens < 1:
-            raise ValueError("max_batch_tokens must be at least 1")
+        if self.max_tokens < 1:
+            raise ValueError("max_tokens must be at least 1")
+        if not 0 <= self.overlap_tokens < self.max_tokens:
+            raise ValueError("overlap_tokens must be smaller than max_tokens")
 
 
 @dataclasses.dataclass(slots=True)
@@ -80,6 +52,7 @@ class IngestionResult:
     docs_processed: int = 0
     chunks_created: int = 0
     errors: list[str] = dataclasses.field(default_factory=list)
+    quarantined: int = 0
     tokens_used: int = 0
     budget_exhausted: bool = False
 
@@ -94,6 +67,8 @@ class IngestBatch:
     tokens_used: int
     error: str | None = None
     budget_exhausted: bool = False
+    # Set when the document's text is unusable and it was withheld from the index.
+    quarantine: str | None = None
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -107,10 +82,6 @@ class DocumentEmbeddings(Protocol):
     """The slice of an embeddings client the ingestion pipeline needs."""
 
     async def aembed_documents(self, texts: list[str]) -> list[list[float]]: ...
-
-
-# Called after each document: (document id, chunks, title, tokens, error).
-ProgressCallback = Callable[[UUID, int, str, int, str | None], None]
 
 
 class IngestionRepository(Protocol):
@@ -130,6 +101,8 @@ class IngestionRepository(Protocol):
     async def status(self) -> IngestionStatus: ...
 
     async def replace_chunks(self, document_id: UUID, chunks: list[Chunk]) -> int: ...
+
+    async def quarantine(self, document_id: UUID, reason: str) -> None: ...
 
     async def mark_ingested(self, document_id: UUID, content_hash: str) -> None: ...
 

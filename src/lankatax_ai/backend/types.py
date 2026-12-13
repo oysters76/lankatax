@@ -6,12 +6,6 @@ class DocumentKind(Enum):
     page = "page"
 
 
-class ChunkStrategy(Enum):
-    structural = "structural"
-    semantic = "semantic"
-    recursive = "recursive"
-
-
 class SearchMode(Enum):
     hybrid = "hybrid"
     vector = "vector"

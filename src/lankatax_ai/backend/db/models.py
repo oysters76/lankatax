@@ -1,18 +1,27 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from enum import Enum
 from uuid import UUID, uuid4
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import Boolean, CheckConstraint, ForeignKey, Index, Integer, Numeric, Text, text
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    Date,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    Text,
+    text,
+)
 from sqlalchemy.dialects.postgresql import ENUM as PgEnum
 from sqlalchemy.dialects.postgresql import JSONB, TIMESTAMP
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 from lankatax_ai.backend.types import (
-    ChunkStrategy,
     DocumentKind,
     LlmProvider,
     QueryType,
@@ -35,7 +44,6 @@ def _pg_enum(name: str, python_enum: type[Enum]) -> PgEnum:
 
 
 document_kind_enum = _pg_enum("document_kind_enum", DocumentKind)
-chunk_strategy_enum = _pg_enum("chunk_strategy_enum", ChunkStrategy)
 search_source_enum = _pg_enum("search_source_enum", SearchSource)
 search_mode_enum = _pg_enum("search_mode_enum", SearchMode)
 query_type_enum = _pg_enum("query_type_enum", QueryType)
@@ -58,6 +66,12 @@ class Document(Base):
         document_kind_enum, nullable=False, server_default="page"
     )
     ingested_hash: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Publication vintage. NULL when IRD gives no date we can trust.
+    published_at: Mapped[date | None] = mapped_column(Date, nullable=True)
+    date_source: Mapped[str | None] = mapped_column(Text, nullable=True)
+    date_precision: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # PDFs whose extracted text needs OCR; they never receive chunks.
+    quarantined_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     scraped_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), server_default="now()")
     updated_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), server_default="now()")
 
@@ -95,7 +109,6 @@ class Chunk(Base):
     chunk_index: Mapped[int] = mapped_column(Integer, nullable=False)
     metadata_json = mapped_column(JSONB, server_default="{}")
     token_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    chunk_strategy: Mapped[str | None] = mapped_column(chunk_strategy_enum, nullable=True)
 
     document: Mapped[Document] = relationship(back_populates="chunks")
 

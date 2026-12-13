@@ -108,9 +108,10 @@ The ask path uses hybrid retrieval only: four times the candidate pool from cosi
 | Registry | 63 IRD URLs across tax information, guides, notices, circulars, acts, gazettes, forms, schedules, and FAQs in `backend/scraper/data/urls.json`. |
 | Fetch | Content-selector extraction with body fallback; 5 concurrent requests; 3–5 s jitter between fetches; retries with backoff for 429, 500–503, and transport errors. |
 | PDFs | Links discovered on fetched pages, restricted to `ird.gov.lk` and subdomains, upgraded to https, extracted page by page with page markers. |
-| Change detection | SHA-256 of page text or PDF bytes; upsert on URL; only documents whose `content_hash` differs from `ingested_hash` are pending. |
-| Chunking | Structural default: heading-anchored blocks, tables and lists kept intact, 512 tokens with 75-token overlap, page ranges preserved. Semantic and recursive strategies are selectable. |
-| Embedding | `text-embedding-3-small` (1,536 dimensions), token-bounded batches (8k), exponential backoff with jitter, per-document commit, and a hard token budget. |
+| Change detection | SHA-256 of page text or PDF bytes; upsert on URL; only documents whose `content_hash` differs from `ingested_hash` are pending. PDFs whose extracted text needs OCR are quarantined and receive no chunks. |
+| Chunking | One heading/section chunker: HTML headings plus numbered sections (`PART II`, `7. Capital gains`), tables and lists kept whole, 512-token sections with 75-token overlap only when splitting an oversized paragraph. Every chunk repeats the document title and heading path; page ranges are preserved. |
+| Publication date | `documents.published_at` and `published_source` come from JSON-LD, meta tags, `<time>`, visible dates or PDF metadata. Unknown dates stay null and filters fall back to `scraped_at`; scrape time is never recorded as a publication date. |
+| Embedding | `text-embedding-3-small` (1,536 dimensions), token-bounded batches (8k), client retries, per-document commit, and a hard token budget. |
 | Index | HNSW cosine index (`m=16`, `ef_construction=64`) plus a GIN trigram index on chunk text. |
 
 ## API
@@ -224,7 +225,7 @@ uv run lankatax eval run --base-url http://127.0.0.1:8000 --ragas
 
 ## Tests and CI
 
-672 tests across 60 files. Database tests start `pgvector/pgvector:pg17` through Testcontainers, so Docker must be running. Import-boundary tests fail if FastAPI, Hatchet, or LangGraph leaks outside its adapter.
+754 tests across 64 files. Database tests start `pgvector/pgvector:pg17` through Testcontainers, so Docker must be running. Import-boundary tests fail if FastAPI, Hatchet, or LangGraph leaks outside its adapter.
 
 ```bash
 uv run ruff check .
@@ -266,7 +267,7 @@ src/lankatax_ai/
   cli/                  Typer client
 frontend/               Next.js chat UI
 prompts/                versioned prompt YAML
-tests/                  672 tests, fixtures, import-boundary checks
+tests/                  754 tests, fixtures, import-boundary checks
 alembic/                migrations
 ```
 

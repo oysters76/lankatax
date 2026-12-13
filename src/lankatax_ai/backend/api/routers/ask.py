@@ -5,6 +5,7 @@ The endpoint is public; anonymous callers are rate limited per client address.
 
 from __future__ import annotations
 
+from datetime import date
 from uuid import UUID
 
 from fastapi import APIRouter, Request
@@ -45,6 +46,7 @@ def _response(
                     url=_metadata_url(result.metadata),
                     page_start=_page_number(result.metadata.get("page_start")),
                     page_end=_page_number(result.metadata.get("page_end")),
+                    published_at=_published_at(result.metadata.get("published_at")),
                 )
                 for result in outcome.retrieved
             ]
@@ -61,6 +63,7 @@ def _response(
                 score=citation.score,
                 page_start=citation.page_start,
                 page_end=citation.page_end,
+                published_at=citation.published_at,
                 truncated=citation.truncated,
             )
             for citation in outcome.citations
@@ -83,6 +86,17 @@ def _response(
 
 def _page_number(value: object) -> int | None:
     return value if isinstance(value, int) else None
+
+
+def _published_at(value: object) -> date | None:
+    if isinstance(value, date):
+        return value
+    if isinstance(value, str):
+        try:
+            return date.fromisoformat(value)
+        except ValueError:
+            return None
+    return None
 
 
 def _metadata_url(metadata: dict[str, object]) -> str | None:

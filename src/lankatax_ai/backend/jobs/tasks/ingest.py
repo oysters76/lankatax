@@ -54,7 +54,7 @@ async def _run_documents(
                 doc_ids,
                 ChunkConfig(),
                 runtime.ingest.embeddings,
-                runtime.ingest.embedding_policy,
+                max_batch_tokens=runtime.ingest.embedding_batch_max_tokens,
                 max_tokens=max_tokens,
             )
         ) as batches:

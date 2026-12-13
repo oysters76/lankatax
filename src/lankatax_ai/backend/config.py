@@ -24,15 +24,9 @@ class Settings(BaseSettings):
     # Embedding cost (text-embedding-3-small: $0.02 per 1M tokens)
     embedding_cost_per_token: float = 0.02 / 1_000_000
 
-    # Embedding request batching and retry policy.
+    # Embedding request batching and client retries.
     embedding_batch_max_tokens: int = Field(8000, gt=0)
     embedding_max_retries: int = Field(3, ge=0)
-    embedding_backoff_base_seconds: float = Field(1.0, ge=0)
-    embedding_backoff_max_seconds: float = Field(10.0, ge=0)
-    embedding_jitter_ratio: float = Field(0.2, ge=0, le=1)
-
-    # Default chunking strategy (structural, semantic, recursive)
-    chunk_strategy: str = "structural"
 
     # Scraping. Discovered links are kept only on this host and its subdomains,
     # and http is upgraded to https. Set SCRAPE_BASE_HOST for another site.
@@ -112,7 +106,7 @@ class Settings(BaseSettings):
 
     # Ask service (retrieval-augmented answers). Public API; quotas below.
     ask_llm_provider: LlmProvider = LlmProvider.openai
-    ask_top_k: int = Field(6, ge=1, le=20)
+    ask_top_k: int = Field(8, ge=1, le=20)
     ask_min_score: float = Field(0.2, ge=0.0, le=1.0)
     ask_answer_max_tokens: int = Field(800, ge=1)
     ask_memory_turns: int = Field(6, ge=0, le=50)

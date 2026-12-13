@@ -1,9 +1,5 @@
 from lankatax_ai.backend.db.models import Document
-from lankatax_ai.backend.ingestion.types import (
-    Chunk,
-    ChunkCitationMeta,
-    ChunkStrategy,
-)
+from lankatax_ai.backend.ingestion.types import Chunk, ChunkCitationMeta
 from lankatax_ai.backend.scraper.registry import ScrapableURL, URLCategory
 from lankatax_ai.backend.scraper.types import (
     AsyncCrawlerFetchResult,
@@ -63,7 +59,6 @@ def make_chunk(**overrides) -> Chunk:
             order=0,
         ),
         "token_count": 6,
-        "chunk_strategy": ChunkStrategy.structural,
         "embedding": [0.1] * 1536,
     }
     return Chunk(**(defaults | overrides))

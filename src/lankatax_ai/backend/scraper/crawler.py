@@ -14,6 +14,7 @@ import httpx
 from bs4 import BeautifulSoup as bs
 from httpx import Timeout
 
+from lankatax_ai.backend.scraper.dates import extract_published
 from lankatax_ai.backend.scraper.registry import ScrapableURL
 from lankatax_ai.backend.scraper.tables import flatten_tables
 from lankatax_ai.backend.scraper.types import (
@@ -231,11 +232,14 @@ class AsyncCrawler:
             if isinstance(href, str) and href.lower().endswith(".pdf"):
                 pdf_links.append(urljoin(base_url, href))
 
+        published_at, published_source = extract_published(html)
         return AsyncCrawlerParsedPage(
             title=title,
             text="\n\n".join(parts_text),
             raw_html="\n".join(parts_html),
             pdf_links=pdf_links,
+            published_at=published_at,
+            published_source=published_source,
         )
 
     async def crawl_url(self, entry: ScrapableURL) -> AsyncCrawlerFetchResult:

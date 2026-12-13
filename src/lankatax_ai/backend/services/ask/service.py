@@ -10,6 +10,7 @@ import asyncio
 import json
 import logging
 import re
+from datetime import date
 
 from lankatax_ai.backend.config import settings
 from lankatax_ai.backend.memory.types import Turn
@@ -243,6 +244,7 @@ def _resolve_citations(
                 score=result.score,
                 page_start=_page_number(result.metadata.get("page_start")),
                 page_end=_page_number(result.metadata.get("page_end")),
+                published_at=_published_at(result.metadata.get("published_at")),
                 truncated=snippet.truncated,
             )
         )
@@ -253,6 +255,17 @@ def _resolve_citations(
 
 def _page_number(value: object) -> int | None:
     return value if isinstance(value, int) else None
+
+
+def _published_at(value: object) -> date | None:
+    if isinstance(value, date):
+        return value
+    if isinstance(value, str):
+        try:
+            return date.fromisoformat(value)
+        except ValueError:
+            return None
+    return None
 
 
 def _metadata_url(metadata: dict[str, object]) -> str | None:
