@@ -208,8 +208,7 @@ dataset SHA-256 differs, comparison is skipped: different datasets are never
 compared.
 
 Gates (defaults, all configurable through `EVAL_MIN_*` settings): pass rate
-≥ 0.85, behaviour accuracy ≥ 0.95, refusal accuracy ≥ 0.90, citation validity =
-1.0, source hit rate ≥ 0.90, fact coverage ≥ 0.90, p95 latency ≤ 30 s, plus the
+≥ 0.85, behaviour accuracy ≥ 0.95, refusal accuracy ≥ 0.90, citation validity = 1.0 (answers must cite; refusals must cite nothing), source hit rate ≥ 0.90, fact coverage ≥ 0.90, p95 latency ≤ 30 s, plus the
 RAGAS thresholds above. `run` exits 0 only when every gate passes and no
 regression is detected; a gate failure exits 1; an unreachable API, a rate-limit
 abort or a missing key exits 2.

@@ -293,6 +293,42 @@ def test_refusals_skip_facts_and_sources() -> None:
     assert "sources" not in names
 
 
+def test_a_step_without_sources_or_facts_emits_no_vacuous_checks() -> None:
+    expect = Expectation(citations=CitationRule(required=False))
+    result = _grade(expect, make_response(answer="Out of scope for this step."))
+
+    names = [check.name for check in result.checks]
+    assert "sources" not in names
+    assert "facts" not in names
+    assert result.passed
+
+
+def test_a_missed_refusal_does_not_also_report_a_wrong_refusal() -> None:
+    expect = Expectation(behavior=Behavior.REFUSE, reasons=["off_topic"])
+    result = _grade(expect, make_response(answer="Here is an answer [1]."))
+
+    assert "missed_refusal" in result.failure_modes
+    assert not [mode for mode in result.failure_modes if mode.startswith("wrong_refusal")]
+
+
+def test_refusing_when_an_answer_is_expected_reports_no_contract_failure() -> None:
+    expect = Expectation(citations=CitationRule(required=False))
+    result = _grade(
+        expect, make_response(answer="No.", refused=True, reason="ungrounded", citations=[])
+    )
+
+    assert result.failure_modes == ["wrong_refusal:ungrounded"]
+
+
+def test_a_wrong_reason_on_a_real_refusal_is_reported() -> None:
+    expect = Expectation(behavior=Behavior.REFUSE, reasons=["unsafe"])
+    result = _grade(
+        expect, make_response(answer="No.", refused=True, reason="off_topic", citations=[])
+    )
+
+    assert result.failure_modes == ["wrong_refusal:off_topic"]
+
+
 def test_a_request_error_fails_the_step_without_grading() -> None:
     result = _grade(default_expect(), None, error="503: unavailable")
 

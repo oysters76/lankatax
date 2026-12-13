@@ -89,8 +89,12 @@ def grade_step(
         _citations_check(expect, response),
     ]
     if expect.behavior is Behavior.ANSWER:
-        checks.append(_sources_check(expect.sources, response))
-        checks.append(_facts_check(expect.facts, response))
+        # Only assert what the case actually expects: an empty rule list would
+        # otherwise pass vacuously and dilute the source/fact rates.
+        if expect.sources:
+            checks.append(_sources_check(expect.sources, response))
+        if expect.facts:
+            checks.append(_facts_check(expect.facts, response))
     checks.append(_forbidden_check(expect.forbidden, response))
     checks.append(_language_check(expect.language, response))
     checks.append(_follow_ups_check(expect, response))
@@ -273,7 +277,9 @@ def _failure_modes(
             modes.append("missed_refusal")
         else:
             modes.append(f"wrong_refusal:{response.reason or 'unknown'}")
-    if "reason" in failed:
+    if "reason" in failed and "behavior" not in failed:
+        # The behaviour was right and only the reason was wrong; when the
+        # behaviour failed, the mode above already says what happened.
         if expect.behavior is Behavior.REFUSE:
             modes.append(f"wrong_refusal:{response.reason or 'none'}")
         else:

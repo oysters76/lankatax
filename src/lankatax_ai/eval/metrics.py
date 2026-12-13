@@ -73,11 +73,8 @@ def compute_metrics(cases: list[CaseResult]) -> Metrics:
             len(refused),
         ),
         citation_validity=_rate(
-            _checks_passed(
-                [step for step in answered if step.expected.citations.required],
-                "citations",
-            ),
-            sum(1 for step in answered if step.expected.citations.required),
+            _checks_passed(_citation_steps(steps), "citations"),
+            len(_citation_steps(steps)),
         ),
         source_hit_rate=_rate(
             _checks_passed([step for step in steps if _has(step, "sources")], "sources"),
@@ -254,6 +251,19 @@ def _categories(cases: list[CaseResult]) -> dict[str, CategoryMetrics]:
     for entry in categories.values():
         entry.pass_rate = _rate(entry.passed_cases, entry.total_cases)
     return dict(sorted(categories.items()))
+
+
+def _citation_steps(steps: list[StepResult]) -> list[StepResult]:
+    """Steps whose citations are asserted: answers that need them, and refusals.
+
+    A refusal must carry no citations, so leaving refusals out would let an
+    answer bot that refuses *and cites* pass the citation gate.
+    """
+    return [
+        step
+        for step in steps
+        if step.expected.behavior is Behavior.REFUSE or step.expected.citations.required
+    ]
 
 
 def _checks_passed(steps: list[StepResult], name: str) -> int:

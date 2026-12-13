@@ -101,6 +101,23 @@ def test_refusal_accuracy_counts_only_refusal_steps() -> None:
     assert metrics.refusal_accuracy == 0.5
 
 
+def test_a_refusal_that_cites_fails_citation_validity() -> None:
+    citing_refusal = make_step_result(
+        expect=Expectation(behavior=Behavior.REFUSE, reasons=["off_topic"]),
+        response=make_response(
+            answer="Out of scope.", refused=True, reason="off_topic", citations=[]
+        ),
+        checks=[
+            CheckResult(name="behavior", passed=True),
+            CheckResult(name="citations", passed=False, detail="1 citations on a refusal"),
+        ],
+    )
+
+    metrics = compute_metrics([_case("a", _answered(), citing_refusal)])
+
+    assert metrics.citation_validity == 0.5
+
+
 def test_forbidden_violations_and_failure_modes_are_counted() -> None:
     step = make_step_result(
         response=make_response(),
