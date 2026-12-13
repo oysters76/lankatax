@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +17,17 @@ from lankatax_ai.eval.types import RunResult
 pytestmark = pytest.mark.unit
 
 RUNNER = CliRunner()
+
+_ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def _plain(output: str) -> str:
+    """Strip Rich colour codes and collapse whitespace.
+
+    CI's terminal makes Rich emit ANSI spans *inside* the help text, so any
+    substring assertion must run on the plain text.
+    """
+    return " ".join(_ANSI_RE.sub("", output).split())
 
 
 def _require_ragas() -> None:
@@ -57,12 +69,25 @@ def test_list_prints_every_case_and_can_filter() -> None:
 
 
 def test_run_help_works_without_the_eval_group() -> None:
-    result = RUNNER.invoke(app, ["eval", "run", "--help"])
+    # Pin the width: Rich wraps the option column to the terminal, which is
+    # narrow on CI and splits e.g. "--no-ragas" across lines.
+    result = RUNNER.invoke(app, ["eval", "run", "--help"], env={"COLUMNS": "120"})
 
-    # Rich wraps and colourises the option column to the terminal width, so
-    # only the usage line is environment-independent.
     assert result.exit_code == 0
-    assert "Usage: lankatax eval run" in result.output
+    rendered = _plain(result.output)
+    assert "Usage: lankatax eval run" in rendered
+    # Rich renders the pair as "--ragas --no-ragas", Click as "--ragas / --no-ragas".
+    assert "--no-ragas" in rendered
+
+
+def test_the_eval_sub_app_registers_its_commands() -> None:
+    from lankatax_ai.cli.eval import eval_app
+
+    assert {command.name for command in eval_app.registered_commands} == {
+        "validate",
+        "list",
+        "run",
+    }
 
 
 def test_run_requires_a_key_when_ragas_is_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
