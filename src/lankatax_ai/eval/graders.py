@@ -24,7 +24,7 @@ from lankatax_ai.eval.types import (
     StepResult,
 )
 
-__all__ = ["grade_case", "grade_step", "normalize"]
+__all__ = ["context_facts_check", "grade_case", "grade_step", "normalize"]
 
 _MARKER_RE = re.compile(r"\[(\d+)\]")
 _ORDINAL_WORDS = {
@@ -124,6 +124,13 @@ def grade_step(
         if expect.sources:
             checks.append(_sources_check(expect.sources, response))
         if expect.facts:
+            # Retrieval and generation are graded apart: the same expectation is
+            # checked against the retrieved evidence and against the answer, so a
+            # failure says which layer broke.
+            if response.evidence:
+                # No evidence means no retrieval (meta answers, fixed text): there
+                # is nothing to diagnose about retrieval there.
+                checks.append(_context_facts_check(expect.facts, response))
             checks.append(_facts_check(expect.facts, response))
     checks.append(_forbidden_check(expect.forbidden, response))
     checks.append(_language_check(expect.language, response))
@@ -224,6 +231,28 @@ def _facts_check(facts: list[Fact], response: AskResult) -> CheckResult:
         name="facts",
         passed=not missing,
         detail=f"missing facts: {', '.join(missing)}" if missing else "",
+    )
+
+
+def _context_facts_check(facts: list[Fact], response: AskResult) -> CheckResult:
+    return context_facts_check(facts, [evidence.content for evidence in response.evidence])
+
+
+def context_facts_check(facts: list[Fact], evidence: list[str]) -> CheckResult:
+    """Was each expected fact retrieved, given this evidence?
+
+    Diagnostic only: a step whose answer is right stays right when a fact was
+    never retrieved, so this check never fails a step. The metric and the report
+    surface the miss; ``facts`` judges the answer.
+    """
+    haystack = normalize("\n".join(evidence))
+    raw = "\n".join(evidence)
+    missing = [fact.name for fact in facts if not _fact_in(fact, haystack=haystack, raw=raw)]
+    return CheckResult(
+        name="facts_in_context",
+        passed=not missing,
+        detail=f"never retrieved: {', '.join(missing)}" if missing else "",
+        gating=False,
     )
 
 
@@ -328,6 +357,15 @@ def _failure_modes(
         modes.append("citation_failure")
     if "sources" in failed:
         modes.append("source_failure")
+    if "facts_in_context" in failed:
+        context = normalize(" ".join(evidence.content for evidence in response.evidence))
+        raw_context = " ".join(evidence.content for evidence in response.evidence)
+        missing = [
+            fact.name
+            for fact in expect.facts
+            if not _fact_in(fact, haystack=context, raw=raw_context)
+        ]
+        modes.append(f"context_miss:{','.join(missing) or 'unknown'}")
     if "facts" in failed:
         missing = [fact.name for fact in expect.facts if not _fact_present(fact, response.answer)]
         modes.append(f"fact_failure:{','.join(missing) or 'unknown'}")
@@ -341,12 +379,15 @@ def _failure_modes(
 
 
 def _fact_present(fact: Fact, answer: str) -> bool:
+    return _fact_in(fact, haystack=normalize(answer), raw=answer)
+
+
+def _fact_in(fact: Fact, *, haystack: str, raw: str) -> bool:
     if fact.any_of:
-        haystack = normalize(answer)
         return any(normalize(option) in haystack for option in fact.any_of)
     if fact.regex is None:
         return True
-    return re.search(fact.regex, _MARKER_RE.sub(" ", answer), re.IGNORECASE) is not None
+    return re.search(fact.regex, _MARKER_RE.sub(" ", raw), re.IGNORECASE) is not None
 
 
 def _markers(answer: str) -> list[int]:

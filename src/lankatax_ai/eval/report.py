@@ -155,6 +155,7 @@ def _markdown(run: RunResult) -> str:
     for case, step in failing:
         lines.extend(_failing_step(case, step))
 
+    lines.extend(_retrieval_misses(run))
     lines.extend(_ragas_section(run))
     lines.extend(["", "## Baseline", "", _baseline(run.baseline_comparison), ""])
     return "\n".join(lines)
@@ -178,7 +179,7 @@ def _failing_step(case: CaseResult, step: StepResult) -> list[str]:
     truncated = answer[:_ANSWER_PREVIEW_CHARS]
     if len(answer) > _ANSWER_PREVIEW_CHARS:
         truncated += "…"
-    failed = [check.name for check in step.checks if not check.passed]
+    failed = [check.name for check in step.checks if not check.passed and check.gating]
     return [
         "",
         f"### {case.case_id} — step {step.step_index + 1}",
@@ -197,6 +198,29 @@ def _failing_step(case: CaseResult, step: StepResult) -> list[str]:
         truncated or "<no answer>",
         "```",
     ]
+
+
+def _retrieval_misses(run: RunResult) -> list[str]:
+    """Cases whose expected facts never reached the model.
+
+    Kept apart from failing steps: these are retrieval defects, so a prompt change
+    cannot fix them.
+    """
+    misses = [
+        (case.case_id, check.detail)
+        for case in run.cases
+        for step in case.steps
+        for check in step.checks
+        if check.name == "facts_in_context" and not check.passed
+    ]
+    lines = ["", "## Retrieval misses", ""]
+    if not misses:
+        lines.append("None: every expected fact reached the model.")
+        return lines
+    lines.extend(["| Case | Missing facts |", "| --- | --- |"])
+    for case_id, detail in misses:
+        lines.append(f"| {case_id} | {detail.removeprefix('never retrieved: ')} |")
+    return lines
 
 
 def _ragas_section(run: RunResult) -> list[str]:

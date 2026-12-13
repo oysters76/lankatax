@@ -9,7 +9,7 @@ import pytest
 from lankatax_ai.eval.case_runner import evaluate_case
 from lankatax_ai.eval.errors import EvalApiError, EvalRateLimitError
 from lankatax_ai.eval.types import Expectation, Fact, GoldenCase, SourceRule, Step
-from tests.eval_helpers import make_case, make_response
+from tests.eval_helpers import make_case, make_evidence, make_response
 
 pytestmark = pytest.mark.unit
 
@@ -111,3 +111,35 @@ async def test_rate_limiting_propagates_instead_of_being_swallowed() -> None:
 
     with pytest.raises(EvalRateLimitError):
         await evaluate_case(make_case(), client)  # type: ignore[arg-type]
+
+
+async def test_a_follow_up_counts_the_first_turn_evidence() -> None:
+    expect = Expectation(facts=[Fact(name="rate", any_of=["18%"])])
+    case = GoldenCase(
+        id="two-turn-case",
+        category="multi_turn",
+        description="follow-up",
+        steps=[
+            Step(question="VAT rate?", reference_answer="18%.", expect=expect),
+            Step(question="And the rate again?", reference_answer="18%.", expect=expect),
+        ],
+        provenance=[],
+    )
+    client = _StubClient(
+        responses=[
+            make_response(
+                answer="18% [1].",
+                evidence=[make_evidence(content="The VAT rate is 18% from 1 January 2024.")],
+            ),
+            make_response(answer="18% [1].", evidence=[]),
+        ]
+    )
+
+    result = await evaluate_case(case, client)  # type: ignore[arg-type]
+
+    assert [
+        check.passed
+        for step in result.steps
+        for check in step.checks
+        if check.name == "facts_in_context"
+    ] == [True, True]

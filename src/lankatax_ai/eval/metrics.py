@@ -33,7 +33,8 @@ _RATE_FIELDS = (
     "refusal_accuracy",
     "citation_validity",
     "source_hit_rate",
-    "fact_coverage",
+    "fact_in_context",
+    "fact_in_answer",
     "ragas_faithfulness_mean",
     "ragas_answer_relevancy_mean",
     "ragas_factual_correctness_mean",
@@ -80,7 +81,13 @@ def compute_metrics(cases: list[CaseResult]) -> Metrics:
             _checks_passed([step for step in steps if _has(step, "sources")], "sources"),
             sum(1 for step in steps if _has(step, "sources")),
         ),
-        fact_coverage=_rate(
+        fact_in_context=_rate(
+            _checks_passed(
+                [step for step in steps if _has(step, "facts_in_context")], "facts_in_context"
+            ),
+            sum(1 for step in steps if _has(step, "facts_in_context")),
+        ),
+        fact_in_answer=_rate(
             _checks_passed([step for step in steps if _has(step, "facts")], "facts"),
             sum(1 for step in steps if _has(step, "facts")),
         ),
@@ -116,7 +123,8 @@ def build_gate(metrics: Metrics, *, ragas_enabled: bool) -> Gate:
             "citation_validity", metrics.citation_validity, settings.eval_min_citation_validity
         ),
         _higher("source_hit_rate", metrics.source_hit_rate, settings.eval_min_source_hit_rate),
-        _higher("fact_coverage", metrics.fact_coverage, settings.eval_min_fact_coverage),
+        _higher("fact_in_context", metrics.fact_in_context, settings.eval_min_fact_in_context),
+        _higher("fact_in_answer", metrics.fact_in_answer, settings.eval_min_fact_in_answer),
         _lower("p95_latency_ms", metrics.p95_latency_ms, settings.eval_max_p95_latency_ms),
     ]
     if ragas_enabled:

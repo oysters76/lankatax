@@ -245,11 +245,16 @@ class RagasScores(BaseModel):
 
 
 class CheckResult(BaseModel):
-    """One deterministic check for one step."""
+    """One deterministic check for one step.
+
+    ``gating=False`` records a diagnosis without failing the step: the fact was
+    never retrieved, which is a retrieval defect to fix, not a wrong answer.
+    """
 
     name: str
     passed: bool
     detail: str = ""
+    gating: bool = True
 
 
 class StepResult(BaseModel):
@@ -269,7 +274,7 @@ class StepResult(BaseModel):
     def passed(self) -> bool:
         if self.error is not None:
             return False
-        return all(check.passed for check in self.checks)
+        return all(check.passed for check in self.checks if check.gating)
 
 
 class CaseResult(BaseModel):
@@ -305,7 +310,11 @@ class Metrics(BaseModel):
     refusal_accuracy: float | None = None
     citation_validity: float | None = None
     source_hit_rate: float | None = None
-    fact_coverage: float | None = None
+    # Retrieval and generation are measured apart: a fact missing from the
+    # answer is either never retrieved or retrieved and ignored, and the two need
+    # different fixes.
+    fact_in_context: float | None = None
+    fact_in_answer: float | None = None
     forbidden_violations: int = 0
     ragas_scored_cases: int = 0
     ragas_faithfulness_mean: float | None = None
