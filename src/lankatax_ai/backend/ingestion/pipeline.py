@@ -11,15 +11,16 @@ from collections.abc import AsyncGenerator
 from uuid import UUID
 
 from lankatax_ai.backend.db.models import Document
+from lankatax_ai.backend.documents.quality import TextQuality, assess_extracted_text
 from lankatax_ai.backend.ingestion.chunker import chunk_document
 from lankatax_ai.backend.ingestion.embedder import embed_chunks
 from lankatax_ai.backend.ingestion.types import (
     ChunkConfig,
     DocumentEmbeddings,
-    EmbeddingPolicy,
     IngestBatch,
     IngestionRepository,
 )
+from lankatax_ai.backend.types import DocumentKind
 
 logger = logging.getLogger(__name__)
 
@@ -29,8 +30,8 @@ async def ingest_one(
     doc: Document,
     config: ChunkConfig,
     embeddings: DocumentEmbeddings,
-    policy: EmbeddingPolicy,
     *,
+    max_batch_tokens: int = 8000,
     remaining_tokens: int | None = None,
 ) -> tuple[int, int, bool]:
     """Chunk, embed and persist one document.
@@ -40,7 +41,7 @@ async def ingest_one(
     embedding tokens and writes nothing.
     """
     logger.info("Ingesting doc %s — %s", doc.id, doc.title or doc.url)
-    chunks = await chunk_document(doc, config, embeddings)
+    chunks = chunk_document(doc, config)
     tokens_used = sum(c.token_count for c in chunks)
     if remaining_tokens is not None and tokens_used > remaining_tokens:
         logger.warning(
@@ -51,7 +52,7 @@ async def ingest_one(
         )
         return 0, 0, True
 
-    embedded = await embed_chunks(embeddings, chunks, policy=policy)
+    embedded = await embed_chunks(embeddings, chunks, max_batch_tokens=max_batch_tokens)
     deleted = await repo.replace_chunks(doc.id, embedded)
     logger.debug("Deleted %d old chunks for doc %s", deleted, doc.id)
     await repo.mark_ingested(doc.id, doc.content_hash)
@@ -64,8 +65,8 @@ async def ingest_batches(
     doc_ids: list[UUID],
     config: ChunkConfig,
     embeddings: DocumentEmbeddings,
-    policy: EmbeddingPolicy,
     *,
+    max_batch_tokens: int = 8000,
     max_tokens: int | None = None,
 ) -> AsyncGenerator[IngestBatch]:
     """Yield one result per document, committing each successful document.
@@ -98,12 +99,27 @@ async def ingest_batches(
                 )
                 return
 
+            quality = (
+                assess_extracted_text(doc.raw_text)
+                if doc.document_kind == DocumentKind.pdf.value
+                else TextQuality(True)
+            )
+            if not quality.usable:
+                reason = quality.reason or "unusable"
+                logger.warning(
+                    "Quarantining doc %s (%s): extracted text is unusable", document_id, reason
+                )
+                await repo.quarantine(document_id, reason)
+                await repo.commit()
+                yield IngestBatch(document_id, title, 0, 0, quarantine=reason)
+                continue
+
             chunk_count, tokens_used, budget_exhausted = await ingest_one(
                 repo,
                 doc,
                 config,
                 embeddings,
-                policy,
+                max_batch_tokens=max_batch_tokens,
                 remaining_tokens=remaining,
             )
             if budget_exhausted:

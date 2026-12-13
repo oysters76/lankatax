@@ -6,7 +6,7 @@ from uuid import uuid4
 
 import pytest
 
-from lankatax_ai.backend.ingestion.types import EmbeddingPolicy, IngestBatch
+from lankatax_ai.backend.ingestion.types import IngestBatch
 from lankatax_ai.backend.jobs.contracts import IngestDocumentInput, IngestInput
 from lankatax_ai.backend.jobs.tasks import ingest as ingest_task
 
@@ -52,7 +52,7 @@ def _runtime(ids: list) -> SimpleNamespace:
         ingest=SimpleNamespace(
             repository_factory=lambda _session: _Repo(ids),
             embeddings=object(),
-            embedding_policy=EmbeddingPolicy(),
+            embedding_batch_max_tokens=8000,
         ),
     )
 

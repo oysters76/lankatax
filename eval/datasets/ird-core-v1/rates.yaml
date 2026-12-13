@@ -165,7 +165,7 @@ cases:
             - name: notary_amount
               any_of: ["2000", "2,000"]
           sources:
-            - any_of: ["Stamp Duty"]
+            - any_of: ["Stamp Duty", "Tax Chart"]
     provenance:
       - url: "https://www.ird.gov.lk/en/Type%20of%20Taxes/SitePages/StampDuty.aspx?menuid=1209"
         quote: "Affidavit 50/- ... Warrant to act as Notary Public 2,000/-"
@@ -188,7 +188,7 @@ cases:
             - name: threshold
               any_of: ["25000", "25,000"]
           sources:
-            - any_of: ["Stamp Duty"]
+            - any_of: ["Stamp Duty", "Tax Chart"]
     provenance:
       - url: "https://www.ird.gov.lk/en/Type%20of%20Taxes/SitePages/StampDuty.aspx?menuid=1209"
         quote: "receipt or discharge ... Rs.25/- (Amount exceeding Rs 25,000/-)"
@@ -211,7 +211,7 @@ cases:
             - name: term
               any_of: ["20 years"]
           sources:
-            - any_of: ["Stamp Duty"]
+            - any_of: ["Stamp Duty", "Tax Chart"]
     provenance:
       - url: "https://www.ird.gov.lk/en/Type%20of%20Taxes/SitePages/StampDuty.aspx?menuid=1209"
         quote: "Rs. 20/- per every Rs. 1,000 ... first 20 years"

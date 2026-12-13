@@ -38,6 +38,7 @@ class Retriever(Protocol):
         *,
         mode: SearchMode,
         top_k: int,
+        candidate_k: int | None = None,
         filters: MetadataFilters | None,
         include_embeddings: bool,
     ) -> list[RetrievalResult]: ...
@@ -66,6 +67,7 @@ class SearchOptions:
     mode: SearchMode = SearchMode.hybrid
     filters: MetadataFilters = dataclasses.field(default_factory=MetadataFilters)
     top_k: int = limits.DEFAULT_TOP_K
+    candidate_k: int | None = None
     rerank: bool = False
     multi_query: bool = False
     use_cache: bool = True
@@ -84,6 +86,8 @@ class SearchOptions:
 
     def __post_init__(self) -> None:
         require_range("Top-k", self.top_k, limits.MIN_TOP_K, limits.MAX_TOP_K)
+        if self.candidate_k is not None:
+            require_range("Candidate-k", self.candidate_k, self.top_k, limits.MAX_TOP_K * 16)
         require_range(
             "Vector weight", self.vector_weight, limits.MIN_VECTOR_WEIGHT, limits.MAX_VECTOR_WEIGHT
         )

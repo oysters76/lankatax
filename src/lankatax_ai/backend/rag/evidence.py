@@ -18,6 +18,9 @@ def format_block(index: int, result: RetrievalResult) -> str:
     """Render one context block; ``index`` is the number the model must cite."""
     metadata = result.metadata
     details = [str(metadata.get("document_title") or "Unknown")]
+    published = metadata.get("published_at")
+    if isinstance(published, str) and published:
+        details.append(published)
     page_start = metadata.get("page_start")
     page_end = metadata.get("page_end")
     if metadata.get("document_kind") == "pdf" and page_start is not None:

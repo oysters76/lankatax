@@ -1,10 +1,8 @@
 import dataclasses
-import functools
 import logging
 import time
 
-from lankatax_ai.backend.ingestion.retry import retry_async
-from lankatax_ai.backend.ingestion.types import Chunk, DocumentEmbeddings, EmbeddingPolicy
+from lankatax_ai.backend.ingestion.types import Chunk, DocumentEmbeddings
 
 logger = logging.getLogger(__name__)
 
@@ -35,22 +33,23 @@ async def embed_chunks(
     model: DocumentEmbeddings,
     chunks: list[Chunk],
     *,
-    policy: EmbeddingPolicy,
+    max_batch_tokens: int = 8000,
 ) -> list[Chunk]:
-    """Embed chunks in token-bounded batches, retrying transient failures."""
+    """Embed chunks in token-bounded batches.
+
+    Transient HTTP failures are retried by the embeddings client, so this layer
+    only owns batching and provider-response validation.
+    """
     if not chunks:
         return []
 
-    batches = _batches(chunks, policy.max_batch_tokens)
+    batches = _batches(chunks, max_batch_tokens)
     results: list[Chunk] = []
 
     for index, batch in enumerate(batches, start=1):
         texts = [chunk.content for chunk in batch]
         started = time.perf_counter()
-        vectors = await retry_async(
-            functools.partial(model.aembed_documents, texts),
-            policy=policy.retry,
-        )
+        vectors = await model.aembed_documents(texts)
         if len(vectors) != len(batch):
             raise RuntimeError(
                 f"Embedding provider returned {len(vectors)} vectors for {len(batch)} chunks"

@@ -7,7 +7,7 @@ import pytest
 
 from lankatax_ai.backend.ingestion.pipeline import ingest_batches
 from lankatax_ai.backend.ingestion.store import IngestionStore
-from lankatax_ai.backend.ingestion.types import Chunk, EmbeddingPolicy, IngestionStatus
+from lankatax_ai.backend.ingestion.types import Chunk, IngestionStatus
 from lankatax_ai.backend.services.errors import ValidationError
 from lankatax_ai.backend.services.ingest import (
     IngestDeps,
@@ -114,7 +114,7 @@ def _deps(
     return IngestDeps(
         repository_factory=lambda _session: repo,
         embeddings=embeddings or _StubEmbeddings(),
-        embedding_policy=EmbeddingPolicy(),
+        embedding_batch_max_tokens=8000,
         corpus_finalizer=finalizer or _StubFinalizer(),
     )
 
@@ -243,7 +243,7 @@ async def test_ingest_batches_can_be_stopped_after_one_document():
         [doc.id for doc in docs],
         IngestOptions().config,
         _StubEmbeddings(),
-        EmbeddingPolicy(),
+        max_batch_tokens=8000,
     )
     first = await anext(batches)
     await batches.aclose()

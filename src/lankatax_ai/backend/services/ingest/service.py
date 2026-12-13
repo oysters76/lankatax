@@ -49,9 +49,12 @@ async def ingest(
             doc_ids,
             options.config,
             deps.embeddings,
-            deps.embedding_policy,
+            max_batch_tokens=deps.embedding_batch_max_tokens,
             max_tokens=options.max_tokens,
         ):
+            if batch.quarantine:
+                result.quarantined += 1
+                continue
             if batch.error:
                 result.errors.append(f"{batch.document_id}: {batch.error}")
                 result.budget_exhausted = result.budget_exhausted or batch.budget_exhausted

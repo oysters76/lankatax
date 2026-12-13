@@ -10,12 +10,10 @@ from lankatax_ai.backend.db.models import Document
 from lankatax_ai.backend.documents import DocumentStore
 from lankatax_ai.backend.ingestion.pipeline import ingest_batches
 from lankatax_ai.backend.ingestion.store import IngestionStore
-from lankatax_ai.backend.ingestion.types import ChunkConfig, EmbeddingPolicy
+from lankatax_ai.backend.ingestion.types import ChunkConfig
 from tests.helpers import make_document
 
 pytestmark = pytest.mark.db
-
-POLICY = EmbeddingPolicy()
 
 
 def _model() -> AsyncMock:
@@ -49,7 +47,7 @@ async def _ingest_once(session, document_id, model) -> int:
     batches = [
         batch
         async for batch in ingest_batches(
-            IngestionStore(session), [document_id], ChunkConfig(), model, POLICY
+            IngestionStore(session), [document_id], ChunkConfig(), model, max_batch_tokens=8000
         )
     ]
     assert batches and batches[-1].error is None
@@ -88,7 +86,7 @@ async def test_budget_exhaustion_writes_no_chunks(clean_session):
         [doc_id],
         ChunkConfig(),
         model,
-        POLICY,
+        max_batch_tokens=8000,
         max_tokens=1,
     ):
         results.append(batch)
@@ -134,7 +132,7 @@ async def test_ingest_iterator_can_stop_after_a_committed_document(clean_session
         [first_id, second_id],
         ChunkConfig(),
         model,
-        POLICY,
+        max_batch_tokens=8000,
     )
     first_batch = await anext(batches)
     await batches.aclose()

@@ -9,11 +9,10 @@
 </p>
 
 <p align="center">
-  <a href="#architecture">Architecture</a> ·
-  <a href="#how-an-answer-is-made">How an answer is made</a> ·
-  <a href="#api">API</a> ·
-  <a href="#run-it-locally">Run locally</a>
+  <a href="LIVE_DEMO_URL">Demo</a> ·
+  <a href="LOOM_URL">Walkthrough</a>
 </p>
+<!-- Replace LIVE_DEMO_URL and LOOM_URL before publishing. -->
 
 <p align="center">
   <a href="https://github.com/oysters76/lankatax/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/oysters76/lankatax/ci.yml?branch=main&style=flat-square&label=CI" alt="CI"></a>
@@ -26,104 +25,88 @@
   <img src="docs/landing.png" alt="LankaTax AI landing page" width="900">
 </p>
 
-LankaTax AI answers questions about Sri Lankan taxation from IRD pages, circulars, gazettes, and PDFs. Every answer is assembled from retrieved passages, cites the passage it used, and is checked for grounding before it is returned. If the corpus does not support an answer, the service refuses rather than filling the gap from model memory.
+Ask a question about Sri Lankan tax. You get an answer built from IRD documents, with the passage it came from attached. If the documents don't cover it, you get a refusal.
 
-The repository covers the full path: a registry-driven crawler, PDF ingestion with page-level citations, hybrid retrieval in Postgres, a LangGraph answer flow, a FastAPI surface, a Next.js client, and Hatchet workflows for the long-running work. The stack is Python 3.12, FastAPI, LangGraph, Postgres with pgvector, Hatchet, and Next.js 16.
+I built this because most RAG demos answer everything. A confident tax answer with no source is worse than no answer, so this one is allowed to say "I don't know". Everything else follows from that.
 
-## What the system enforces
+Under the hood it's Python 3.12, FastAPI, LangGraph, Postgres with pgvector, Hatchet for workers, and Next.js for the UI. There's a CLI too, mostly so I could test the same service functions without going through HTTP.
 
-These are the properties the code actually enforces, not aspirations:
+## How well it does
 
-| Guarantee | Enforcement |
-| --- | --- |
-| An answer has evidence | `assess_context` refuses when the evidence set is empty or the best hybrid score is below `ASK_MIN_SCORE` (0.2 by default). |
-| Citations point at real blocks | The model sees one numbered `Evidence` list. The output guard rejects unknown numbers and answers with no citation; the service renumbers markers against that same list before returning. |
-| Unsupported claims do not ship | An LLM judge checks each cited sentence against the blocks it cites. One strict retry names the unsupported claims; a second failure becomes a refusal. |
-| Ask traffic is bounded | Per-client and global sliding windows (5/min, 50/day; 60/min, 1,000/day), a 16 KiB body cap, a 90 s timeout, and an 8-slot concurrency bulkhead. |
-| Personal identifiers are masked | With guardrails on (the default), NIC, email, and phone patterns are redacted before the question reaches a model or the conversation store. |
-| Stale cache cannot outlive the corpus | Search cache entries are scoped to a monotonic corpus epoch; a successful ingest advances it, and reads from older epochs are misses. |
+The eval runs against the real `/api/v1/ask` endpoint over a 41-case golden set. Deterministic checks grade the answer, citations, refusal and UI contract. RAGAS grades the retrieved context and the answer.
+
+Current run:
+
+- 41 of 42 steps pass
+- every answer that cites something cites a real retrieved block
+- 31 of 32 source checks pass
+- 33 of 34 fact checks pass
+- RAGAS faithfulness 0.970, relevancy 0.878, context precision 0.714, recall 1.000
+- p95 latency 13.0 s
+
+The one failing step is a tax-residency question. The answer cites the current 2026 TRC notice instead of the older Guide to Taxpayers, so the expected office and floor aren't there. I left it visible in the report.
+
+The full test suite is 754 tests.
 
 ## Architecture
 
-The transport layer is thin and the domain is transport-free: the API, the CLI, and the workers call the same service functions. The graph receives retrieval as a callable, so it never imports SQLAlchemy. `tests/test_architecture.py` enforces the boundaries — FastAPI stays in `backend/api`, Hatchet in `backend/jobs`, LangGraph in `backend/chat`.
+The API, CLI and workers all call the same service layer. FastAPI stays in `backend/api`, Hatchet in `backend/jobs`, LangGraph in `backend/chat`; `tests/test_architecture.py` fails if those leak elsewhere.
 
 ```mermaid
 flowchart LR
-    subgraph Clients
-        UI[Next.js chat]
-        CLI[Typer CLI]
-    end
-
-    API[FastAPI]
-    G[LangGraph ask]
-    RET[Hybrid retrieval]
-    DB[(Postgres<br/>pgvector + pg_trgm)]
-    H[Hatchet]
-    PIPE[Pipeline worker]
-    MAINT[Maintenance worker]
-    IRD[ird.gov.lk<br/>pages and PDFs]
-    LLM[LLM providers]
-    LS[LangSmith]
-
-    UI -->|/api/v1 rewrite| API
-    CLI --> API
-    API --> G
-    G --> RET
-    RET --> DB
-    API --> H
-    H --> PIPE
-    H --> MAINT
-    PIPE --> IRD
+    UI[Next.js chat] --> API[FastAPI]
+    CLI[Typer CLI] --> API
+    API --> G[LangGraph ask]
+    G --> RET[Hybrid retrieval]
+    RET --> DB[(Postgres<br/>pgvector + pg_trgm)]
+    API --> H[Hatchet]
+    H --> PIPE[Pipeline worker]
+    PIPE --> IRD[ird.gov.lk]
     PIPE --> DB
-    G --> LLM
-    G -. traces .-> LS
+    G --> LLM[LLM providers]
+    G -. traces .-> LS[LangSmith]
 ```
 
-## How an answer is made
+### What happens to a question
 
-The ask graph is compiled once per option set and invoked with history in the initial state.
+1. The input guard checks for off-topic questions, prompt injection, PII and oversized input. PII is redacted here, before any model sees it.
+2. If there's history, a small condense step turns the follow-up into a standalone question.
+3. Retrieval returns evidence blocks. If the best score is below the floor, the request stops before generation.
+4. The answer model gets one numbered evidence list and builds an answer from it.
+5. The output guard checks that every cited number exists, that the answer cites something, and that each cited sentence is supported by the block it points at.
+6. If the grounding check fails, the graph makes one stricter attempt that names the unsupported claims. A second failure becomes a refusal.
 
-```mermaid
-flowchart TD
-    A[guard_input] -->|off-topic, injection, PII, too long| R[refuse]
-    A -->|identity or capability| M[meta] --> F[finalize]
-    A -->|allowed| C[condense] --> T[retrieve] --> S{evidence above floor?}
-    S -->|no| R
-    S -->|yes| N[answer] --> O{grounding check}
-    O -->|grounded| F
-    O -->|first failure| X[answer_strict] --> O
-    O -->|second failure| R
-```
+The graph itself keeps no state. History arrives in the initial state and the ask service owns persistence, so retries and refusals can't leave a half-written conversation behind.
 
-The graph is stateless: conversation history arrives in the initial state, and the ask service owns persistence. Retrieval returns one `Evidence` tuple; the prompt, the citation guard, and the response all use it, so a `[n]` cannot point at a chunk the model did not see under that number. The service renumbers the markers after the guard, keeping the text and the citation array aligned.
+## Ingestion
 
-On a grounding failure the graph makes exactly one stricter attempt that names the rejected claims. A second failure becomes a refusal. Refusals return a conversation id and a reason code but are not persisted, so the next question does not inherit a hallucinated answer.
+`backend/scraper/data/urls.json` has 63 IRD URLs: tax pages, guides, notices, circulars, acts, gazettes, forms, schedules and FAQs. The crawler fetches a few at a time, waits 3–5 seconds between requests, and retries 429 and 5xx responses with backoff.
 
-## Corpus pipeline
+PDF links found on those pages are restricted to `ird.gov.lk` and its subdomains, upgraded to https, and extracted page by page. Page markers stay in the text so citations can point at a page.
 
-The ask path uses hybrid retrieval only: four times the candidate pool from cosine and trigram search, merged 0.7/0.3, then cut to six. Multi-query expansion and LLM reranking are available on `POST /api/v1/search` but are deliberately off in the ask path, where cost and latency matter more than recall.
+Change detection is a SHA-256 of the page text or PDF bytes. A document is re-ingested only when its hash changes. PDFs that extract as `(cid:242)` noise, private-use glyphs, almost nothing, or mostly Sinhala/Tamil get quarantined. They keep their record but get no chunks, because otherwise they keep winning retrieval slots and poisoning context.
 
-| Stage | Implementation |
-| --- | --- |
-| Registry | 63 IRD URLs across tax information, guides, notices, circulars, acts, gazettes, forms, schedules, and FAQs in `backend/scraper/data/urls.json`. |
-| Fetch | Content-selector extraction with body fallback; 5 concurrent requests; 3–5 s jitter between fetches; retries with backoff for 429, 500–503, and transport errors. |
-| PDFs | Links discovered on fetched pages, restricted to `ird.gov.lk` and subdomains, upgraded to https, extracted page by page with page markers. |
-| Change detection | SHA-256 of page text or PDF bytes; upsert on URL; only documents whose `content_hash` differs from `ingested_hash` are pending. |
-| Chunking | Structural default: heading-anchored blocks, tables and lists kept intact, 512 tokens with 75-token overlap, page ranges preserved. Semantic and recursive strategies are selectable. |
-| Embedding | `text-embedding-3-small` (1,536 dimensions), token-bounded batches (8k), exponential backoff with jitter, per-document commit, and a hard token budget. |
-| Index | HNSW cosine index (`m=16`, `ef_construction=64`) plus a GIN trigram index on chunk text. |
+### Chunking
+
+One heading/section chunker, no strategy dropdown.
+
+HTML headings and numbered sections (`PART II`, `7. Capital gains`, `7.2.12`) start a new chunk. Sections never merge across headings. Tables stay in one chunk where they fit; if they don't, they split at whole rows and repeat the header. A table row is never cut in half. Lists split at item boundaries. Every chunk repeats the document title and heading path, so a chunk pulled out of context still says what it is about.
+
+The cap is 512 tokens. Overlap is 75 tokens, and only when an oversized paragraph has to be split. I don't overlap across sections because that just reintroduces the problem the chunker is there to solve.
+
+### Publication dates
+
+`documents.published_at`, `date_source` and `date_precision` come from JSON-LD, meta tags, `<time>`, visible dates, URL/title inference or PDF metadata. If there's no trustworthy date, the column stays null and filters fall back to scrape time. Scrape time is never recorded as a publication date, because a wrong date is worse than no date when ranking current material.
+
+## Retrieval
+
+Retrieval is hybrid: pgvector cosine search and trigram keyword search, merged 0.7/0.3. Before the final cut, it also pulls candidates whose title or heading contains the query terms, filters stale documents when newer ones compete, and nudges chunks whose heading matches what was asked. The ask path keeps eight blocks, at most four per document. Multi-query expansion and LLM reranking exist on `POST /api/v1/search` but stay off in the ask path; the extra calls cost more than they were worth here.
+
+The embedding model is `text-embedding-3-small` at 1,536 dimensions. The index is HNSW cosine (`m=16`, `ef_construction=64`) plus a GIN trigram index on chunk text.
 
 ## API
 
-Start at `/api/v1` and follow the `links` in each response. Errors use one shape: `code`, `detail`, optional `errors`, and `links`.
-
-| Access | Routes |
-| --- | --- |
-| Public | `GET /`, `GET /health`, `GET /api/v1`, `POST /api/v1/auth/token`, `POST /api/v1/ask` |
-| Bearer | `POST /api/v1/search`, `GET /api/v1/stats`, `GET` and `DELETE /api/v1/cache`, `POST /api/v1/cache/expire` |
-| Bearer | `POST` and `GET /api/v1/jobs`, `GET /api/v1/jobs/{run_id}`, `POST /api/v1/jobs/{run_id}/cancel` and `/replay` |
-| Bearer | `POST /api/v1/scrape`, `GET /api/v1/scrape/urls`, `GET /api/v1/scrape/status`, `POST /api/v1/ingest`, `GET /api/v1/ingest/status`, `POST /api/v1/pipeline/refresh` |
-| Guarded docs | `GET /docs`, `GET /redoc`, `GET /openapi.json` — bearer unless `API_DOCS_REQUIRE_AUTH=false` |
+Start at `/api/v1` and follow the links in the response.
 
 ```bash
 curl -s http://localhost:8000/api/v1/ask \
@@ -131,100 +114,66 @@ curl -s http://localhost:8000/api/v1/ask \
   -d '{"question":"What is the VAT rate from 1 January 2024?"}'
 ```
 
-## Run it locally
+`POST /api/v1/ask` is public. Search, stats, cache, job and ingest routes need a bearer token. The docs at `/docs` are bearer-guarded too unless `API_DOCS_REQUIRE_AUTH=false`.
 
-Requires Docker, `uv`, Node 20+, and an OpenAI key for embeddings. Hatchet is required at API startup because the job gateway is wired into the app.
+Errors have one shape: `code`, `detail`, optional `errors`, and `links`.
 
-| Variable | Purpose |
-| --- | --- |
-| `OPENAI_API_KEY` | Embeddings and the default answer model (`gpt-4o-mini`). |
-| `GOOGLE_API_KEY`, `GROQ_API_KEY`, `DEEPSEEK_API_KEY` | Optional providers; set only the one you use. |
-| `POSTGRES_*` | Database. For a host-run API set `POSTGRES_PORT=5433`; Compose maps `5433:5432`, while application containers override the host to `db:5432`. |
-| `API_AUTH_USERNAME`, `API_AUTH_PASSWORD_HASH`, `API_AUTH_SECRET` | JWT login for protected routes. The secret must be at least 32 bytes. Set `API_DOCS_REQUIRE_AUTH=false` to use Swagger in a browser locally. |
-| `HATCHET_CLIENT_TOKEN` | Required at API startup. Local workers also need `HATCHET_CLIENT_SERVER_URL=http://localhost:8888`, `HATCHET_CLIENT_HOST_PORT=localhost:7077`, and `HATCHET_CLIENT_TLS_STRATEGY=none`. |
-| `LANGSMITH_*` | Optional tracing. |
-| `ASK_*` | Retrieval, quota, timeout, and body limits. |
+## Running it
+
+You need Docker, `uv`, Node 20+, an OpenAI key, and a Hatchet token for the API to start.
 
 ```bash
 git clone https://github.com/oysters76/lankatax.git
 cd lankatax
 uv sync
 cp .env.example .env
-
-# Fill OPENAI_API_KEY and the API_AUTH_* values.
-# For a host-run API set POSTGRES_PORT=5433 (Compose publishes 5433:5432).
-# Generate the password hash and secret:
-uv run python -c "from pwdlib import PasswordHash; print(PasswordHash.recommended().hash('change-me'))"
-openssl rand -hex 32
-
+# fill OPENAI_API_KEY and the API_AUTH_* values
 docker compose up -d db
 uv run alembic upgrade head
 ```
 
-Then start Hatchet, create a token, and run the worker and API:
+Start Hatchet, create a token at `http://localhost:8888`, put it in `.env` as `HATCHET_CLIENT_TOKEN`, then:
 
 ```bash
 docker compose --profile local-hatchet up -d hatchet-lite
-# Create a token at http://localhost:8888 and add it to .env as HATCHET_CLIENT_TOKEN.
-# For host-side workers also set:
-# HATCHET_CLIENT_SERVER_URL=http://localhost:8888
-# HATCHET_CLIENT_HOST_PORT=localhost:7077
-# HATCHET_CLIENT_TLS_STRATEGY=none
 
-# Terminal 1
 uv run python -m lankatax_ai.backend.jobs.worker_pipeline
-
-# Terminal 2
 uv run uvicorn lankatax_ai.backend.api.asgi:app --reload
 ```
 
-Then the frontend:
+Frontend in another terminal:
 
 ```bash
-# Terminal 3
 cd frontend
 npm ci
 LANKATAX_API_URL=http://127.0.0.1:8000 npm run dev
 ```
 
-Then seed the corpus, from the repository root:
+Then seed the corpus from the repository root:
 
 ```bash
-cd ..
 uv run lankatax login
 uv run lankatax scrape
 uv run lankatax ingest
 ```
 
-`scrape` and `ingest` enqueue Hatchet jobs and wait for the pipeline worker; the API must be running. Frontend-specific build notes live in `frontend/README.md`.
-
-Everything in Compose instead:
-
-```bash
-docker compose --profile local-hatchet up -d hatchet-lite
-# Create a token at http://localhost:8888 and set HATCHET_CLIENT_TOKEN in .env.
-docker compose --profile app up --build
-```
-
-UI on `:3000`, API on `:8000`, Hatchet on `:8888`.
+`.env.example` has the rest of the settings. Frontend notes are in `frontend/README.md`.
 
 ## Evaluation
 
-Answer quality is measured, not asserted. A versioned 41-case golden set (a manifest at `eval/datasets/ird-core-v1.yaml` plus one case file per category) drives the real `/api/v1/ask` endpoint; deterministic checks grade every answer, citation, refusal and UI contract, and RAGAS scores faithfulness, answer relevancy, factual correctness, context precision and context recall against the retrieved evidence. Results land as JSON, Markdown and a RAGAS experiment CSV, with pass/fail gates and baseline drift detection.
+The golden set is versioned under `eval/datasets/`. It covers rates, thresholds, deadlines, procedures, refusals, meta answers, PII and a multi-turn case. Each run writes a Markdown report, JSON results, per-case responses and a RAGAS experiment CSV.
 
 ```bash
 uv sync --group eval
 uv run lankatax eval validate
-
-# Point at a dedicated eval API process with raised ASK_RATE_LIMIT_* quotas.
 uv run lankatax eval run --base-url http://127.0.0.1:8000 --ragas
 ```
 
-`--no-ragas` skips the judge model and its key; the deterministic gates still apply. See [docs/eval.md](docs/eval.md) for the dataset, metric definitions, thresholds, baselines and limitations.
+`--no-ragas` skips the judge model and its key; deterministic gates still run. Gates cover pass rate, behavior, citations, sources, facts, latency and the RAGAS metrics. The command exits non-zero when a gate fails.
 
-## Tests and CI
+The dataset and metric definitions are in [docs/eval.md](docs/eval.md).
 
-672 tests across 60 files. Database tests start `pgvector/pgvector:pg17` through Testcontainers, so Docker must be running. Import-boundary tests fail if FastAPI, Hatchet, or LangGraph leaks outside its adapter.
+## Tests
 
 ```bash
 uv run ruff check .
@@ -233,41 +182,13 @@ uv run mypy src/lankatax_ai/backend
 uv run pytest -q
 ```
 
-```bash
-cd frontend
-npm run lint
-npx next typegen && npx tsc --noEmit
-npm run build
-```
+Database tests start `pgvector/pgvector:pg17` through Testcontainers, so Docker has to be running. CI runs the same commands.
 
-CI runs both jobs on every push and pull request.
+## Notes
 
-## Design notes
+- English only. Sinhala and Tamil documents are out of scope for now.
+- Quotas live in-process and the Docker image pins one API worker. That's fine for one node; horizontal scaling needs a shared limiter.
+- One golden-set case still misses the expected source and location.
+- This is informational, not tax or legal advice.
 
-- **Corpus epochs, not cache flushes.** A successful ingest increments a singleton epoch; cache reads are scoped to it, so old results stop being served without a destructive delete.
-- **Prompts are files, not strings.** Each prompt id has a manifest and versioned YAML; the loader validates variables, hashes the rendered template, and can attach id/version/hash to traces. `LANKATAX_PROMPT_SOURCE=hub` swaps the source without changing call sites.
-- **The graph is stateless.** History is loaded by the service and passed in; persistence never leaks into the orchestration layer.
-- **One evidence list drives prompt numbering and citations.** The service renumbers markers after the guard, so the citation array and the answer text cannot drift.
-- **Quotas are in-process.** The Dockerfile pins one API worker; a shared limiter is the required change before horizontal scaling. This is a deliberate single-node tradeoff, not an oversight.
-- **The API and UI boundaries are explicit.** Responses build `links` from named routes; the Next.js app has no API URL in client code and no CORS layer because it rewrites `/api/v1/*` to the API origin at build time.
-
-## Project layout
-
-```text
-src/lankatax_ai/
-  backend/api/          FastAPI routers, schemas, auth, hypermedia
-  backend/chat/         LangGraph ask graph and nodes
-  backend/rag/          retrieval, evidence, context, query preprocessing
-  backend/ingestion/    chunkers, embedder, pipeline
-  backend/scraper/      registry, crawler, PDF extraction
-  backend/jobs/         Hatchet workers, workflows, policies
-  backend/guardrails/   input/output guards, quotas
-  backend/services/     transport-free use cases
-  cli/                  Typer client
-frontend/               Next.js chat UI
-prompts/                versioned prompt YAML
-tests/                  672 tests, fixtures, import-boundary checks
-alembic/                migrations
-```
-
-MIT licensed. Built by [Risira Nissanka](https://risira.dev). The corpus is public IRD material; answers are informational and not tax advice.
+MIT licensed. Built by [Risira Nissanka](https://risira.dev).

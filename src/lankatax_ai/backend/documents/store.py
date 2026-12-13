@@ -48,6 +48,9 @@ class DocumentStore:
                 content_hash=doc.content_hash,
                 raw_html=doc.raw_html,
                 document_kind=doc.document_kind,
+                published_at=doc.published_at,
+                date_source=doc.date_source,
+                date_precision=doc.date_precision,
             )
             stmt = stmt.on_conflict_do_update(
                 index_elements=["url"],
@@ -57,6 +60,9 @@ class DocumentStore:
                     "content_hash": stmt.excluded.content_hash,
                     "raw_html": stmt.excluded.raw_html,
                     "document_kind": stmt.excluded.document_kind,
+                    "published_at": stmt.excluded.published_at,
+                    "date_source": stmt.excluded.date_source,
+                    "date_precision": stmt.excluded.date_precision,
                     "scraped_at": func.now(),
                     "updated_at": func.now(),
                 },
@@ -96,15 +102,29 @@ class DocumentStore:
 
     async def pending_ids(self) -> list[UUID]:
         stmt = select(Document.id).where(
-            or_(Document.ingested_hash.is_(None), Document.content_hash != Document.ingested_hash)
+            or_(Document.ingested_hash.is_(None), Document.content_hash != Document.ingested_hash),
+            Document.quarantined_reason.is_(None),
         )
         rows = (await self._session.execute(stmt)).scalars().all()
         return list(rows)
 
     async def all_ids(self) -> list[UUID]:
-        stmt = select(Document.id)
+        stmt = select(Document.id).where(Document.quarantined_reason.is_(None))
         rows = (await self._session.execute(stmt)).scalars().all()
         return list(rows)
+
+    async def quarantine(self, document_id: UUID, reason: str) -> None:
+        """Mark a document unusable and drop its chunks so it cannot be retrieved."""
+        from sqlalchemy import delete
+
+        from lankatax_ai.backend.db.models import Chunk
+
+        await self._session.execute(
+            update(Document)
+            .where(Document.id == document_id)
+            .values(quarantined_reason=reason, ingested_hash=None)
+        )
+        await self._session.execute(delete(Chunk).where(Chunk.document_id == document_id))
 
     async def mark_ingested(self, document_id: UUID, content_hash: str) -> None:
         stmt = update(Document).where(Document.id == document_id).values(ingested_hash=content_hash)
@@ -136,6 +156,10 @@ async def get_pending_document_ids(session: AsyncSession) -> list[UUID]:
 
 async def get_all_document_ids(session: AsyncSession) -> list[UUID]:
     return await DocumentStore(session).all_ids()
+
+
+async def quarantine_document(session: AsyncSession, doc_id: UUID, reason: str) -> None:
+    await DocumentStore(session).quarantine(doc_id, reason)
 
 
 async def update_ingested_hash(session: AsyncSession, doc_id: UUID, hash_val: str) -> None:

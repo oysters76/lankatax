@@ -17,11 +17,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from lankatax_ai.backend.ingestion.types import (
     ChunkConfig,
     DocumentEmbeddings,
-    EmbeddingPolicy,
     IngestionRepository,
     IngestionResult,
     IngestionStatus,
-    ProgressCallback,
 )
 from lankatax_ai.backend.services.errors import ValidationError
 
@@ -29,14 +27,12 @@ __all__ = [
     "ChunkConfig",
     "CorpusFinalizer",
     "DocumentEmbeddings",
-    "EmbeddingPolicy",
     "IngestDeps",
     "IngestOptions",
     "IngestTarget",
     "IngestionRepository",
     "IngestionResult",
     "IngestionStatus",
-    "ProgressCallback",
     "RepositoryFactory",
 ]
 
@@ -78,5 +74,5 @@ class IngestDeps:
 
     repository_factory: RepositoryFactory
     embeddings: DocumentEmbeddings
-    embedding_policy: EmbeddingPolicy
+    embedding_batch_max_tokens: int
     corpus_finalizer: CorpusFinalizer

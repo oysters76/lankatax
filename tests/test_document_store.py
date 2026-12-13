@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from sqlalchemy import select, update
 
@@ -84,6 +84,26 @@ async def test_mark_ingested_moves_document_out_of_pending(clean_session):
 
     assert await store.pending_ids() == []
     assert await store.all_ids() == [doc_id]
+
+
+async def test_save_persists_publication_metadata(clean_session):
+    store = DocumentStore(clean_session)
+    published = date(2025, 4, 1)
+    doc = make_document(
+        url="https://www.ird.gov.lk/published",
+        published_at=published,
+        date_source="meta:date",
+        date_precision="day",
+    )
+
+    await store.save([doc])
+    await store.commit()
+
+    found = await store.get(await _id_for(clean_session, doc.url))
+    assert found is not None
+    assert found.published_at == published
+    assert found.date_source == "meta:date"
+    assert found.date_precision == "day"
 
 
 async def test_rescrape_refreshes_scraped_at(clean_session):

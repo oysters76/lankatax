@@ -6,5 +6,11 @@
   "person": ["individual"],
   "threshold": ["limit"],
   "limit": ["threshold"],
-  "deadline": ["due date"]
+  "deadline": ["due date"],
+  "residency": ["residence"],
+  "residence": ["residency"],
+  "obtain": ["obtaining"],
+  "submitted": ["submission"],
+  "submission": ["submitted"],
+  "submit": ["submission"]
 }

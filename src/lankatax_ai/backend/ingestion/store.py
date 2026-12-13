@@ -12,6 +12,7 @@ from lankatax_ai.backend.documents import (
     get_all_document_ids,
     get_document_by_id,
     get_pending_document_ids,
+    quarantine_document,
     update_ingested_hash,
 )
 from lankatax_ai.backend.ingestion.types import Chunk, IngestionStatus
@@ -57,6 +58,9 @@ class IngestionStore:
         await store_chunks(self._session, document_id, chunks)
         await self._session.flush()
         return deleted
+
+    async def quarantine(self, document_id: UUID, reason: str) -> None:
+        await quarantine_document(self._session, document_id, reason)
 
     async def mark_ingested(self, document_id: UUID, content_hash: str) -> None:
         await update_ingested_hash(self._session, document_id, content_hash)

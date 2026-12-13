@@ -70,6 +70,7 @@ class _StubRetriever:
         *,
         mode: SearchMode,
         top_k: int,
+        candidate_k: int | None = None,
         filters: MetadataFilters | None,
         include_embeddings: bool,
     ) -> list[RetrievalResult]:
@@ -203,10 +204,8 @@ async def test_recency_prior_promotes_the_current_page():
 
     outcome = await _run(retriever, options=_options(top_k=2, recency_prior=True))
 
-    assert [result.metadata["document_title"] for result in outcome.results] == [
-        "Stamp Duty",
-        "Gazette 2006",
-    ]
+    # Stale material is withheld when a current document competes for the topic.
+    assert [result.metadata["document_title"] for result in outcome.results] == ["Stamp Duty"]
 
 
 async def test_recency_prior_is_off_by_default():

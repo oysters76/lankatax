@@ -320,6 +320,7 @@ class CitationSchema(BaseModel):
     score: float
     page_start: int | None = None
     page_end: int | None = None
+    published_at: date | None = None
     truncated: bool = False
 
 
@@ -334,6 +335,7 @@ class EvidenceSchema(BaseModel):
     url: str | None = None
     page_start: int | None = None
     page_end: int | None = None
+    published_at: date | None = None
 
 
 class AskUsageSchema(BaseModel):

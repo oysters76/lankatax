@@ -2,22 +2,69 @@ from __future__ import annotations
 
 import dataclasses
 import logging
+import re
 from uuid import UUID
 
 from langchain_openai import OpenAIEmbeddings
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import ColumnElement
 
-from lankatax_ai.backend.db.models import Chunk
+from lankatax_ai.backend.db.models import Chunk, Document
 from lankatax_ai.backend.rag.metadata_filter import MetadataFilters, apply_metadata_filters
 from lankatax_ai.backend.rag.types import RetrievalResult
 from lankatax_ai.backend.types import SearchMode
 
 logger = logging.getLogger(__name__)
 
+_STOPWORDS = frozenset(
+    {
+        "what",
+        "when",
+        "where",
+        "which",
+        "whose",
+        "how",
+        "does",
+        "did",
+        "the",
+        "and",
+        "for",
+        "from",
+        "with",
+        "are",
+        "was",
+        "were",
+        "can",
+        "should",
+        "must",
+        "under",
+        "about",
+        "apply",
+        "applies",
+        "there",
+        "this",
+        "that",
+        "have",
+        "has",
+        "into",
+        "each",
+        "any",
+        "all",
+    }
+)
+
+
+def _heading_tokens(query: str) -> list[str]:
+    return [
+        token
+        for token in re.findall(r"[a-z0-9]+", query.casefold())
+        if len(token) >= 3 and token not in _STOPWORDS
+    ]
+
 
 class HybridRetriever:
-    CANDIDATE_MULTIPLIER: int = 4
+    CANDIDATE_MULTIPLIER: int = 8
     KEYWORD_SEARCH_THRESHOLD = 0.05
 
     def __init__(
@@ -70,7 +117,9 @@ class HybridRetriever:
                 query_embedding, pool, filters, include_embeddings
             )
             keyword_results = await self._keyword_search(query, pool, filters, include_embeddings)
+            heading_results = await self._heading_search(query, pool, filters, include_embeddings)
             results = self._merge_results(vector_results, keyword_results)
+            results = self._merge_results(results, heading_results)
         elif mode == SearchMode.vector:
             assert query_embedding is not None
             results = await self._vector_search(query_embedding, limit, filters, include_embeddings)
@@ -95,10 +144,17 @@ class HybridRetriever:
         include_embeddings: bool = False,
     ) -> list[RetrievalResult]:
         distance = Chunk.embedding.cosine_distance(embedding).label("distance")
-        columns = [Chunk.id, Chunk.document_id, Chunk.content, Chunk.metadata_json, distance]
+        columns = [
+            Chunk.id,
+            Chunk.document_id,
+            Chunk.content,
+            Chunk.metadata_json,
+            Document.published_at,
+            distance,
+        ]
         if include_embeddings:
             columns.append(Chunk.embedding)
-        stmt = select(*columns)
+        stmt = select(*columns).join(Document, Chunk.document_id == Document.id)
         stmt = apply_metadata_filters(stmt, filters)
         stmt = stmt.order_by(distance).limit(top_k)
         rows = (await self.session.execute(stmt)).mappings().all()
@@ -111,7 +167,12 @@ class HybridRetriever:
                 score=max(0.0, 1.0 - row["distance"]),
                 vector_score=max(0.0, 1.0 - row["distance"]),
                 keyword_score=None,
-                metadata=row["metadata_json"] or {},
+                metadata={
+                    **(row["metadata_json"] or {}),
+                    "published_at": (
+                        row["published_at"].isoformat() if row["published_at"] else None
+                    ),
+                },
                 embedding=list(row["embedding"]) if include_embeddings else None,
             )
             for row in rows
@@ -121,10 +182,17 @@ class HybridRetriever:
         self, query: str, top_k: int, filters: MetadataFilters, include_embeddings: bool = False
     ) -> list[RetrievalResult]:
         sim = func.similarity(Chunk.content, query).label("sim")
-        columns = [Chunk.id, Chunk.document_id, Chunk.content, Chunk.metadata_json, sim]
+        columns = [
+            Chunk.id,
+            Chunk.document_id,
+            Chunk.content,
+            Chunk.metadata_json,
+            Document.published_at,
+            sim,
+        ]
         if include_embeddings:
             columns.append(Chunk.embedding)
-        stmt = select(*columns)
+        stmt = select(*columns).join(Document, Chunk.document_id == Document.id)
         stmt = apply_metadata_filters(stmt, filters)
         stmt = stmt.where(func.similarity(Chunk.content, query) > self.KEYWORD_SEARCH_THRESHOLD)
         stmt = stmt.order_by(sim.desc()).limit(top_k)
@@ -139,7 +207,69 @@ class HybridRetriever:
                 score=float(row["sim"]),
                 vector_score=None,
                 keyword_score=float(row["sim"]),
-                metadata=row["metadata_json"] or {},
+                metadata={
+                    **(row["metadata_json"] or {}),
+                    "published_at": (
+                        row["published_at"].isoformat() if row["published_at"] else None
+                    ),
+                },
+                embedding=list(row["embedding"]) if include_embeddings else None,
+            )
+            for row in rows
+        ]
+
+    async def _heading_search(
+        self,
+        query: str,
+        top_k: int,
+        filters: MetadataFilters,
+        include_embeddings: bool = False,
+    ) -> list[RetrievalResult]:
+        """Fetch chunks whose document title or heading names the query's terms.
+
+        Embeddings score table after table similarly; a chunk whose own heading
+        is "Tax Rates for ... Individuals" should still compete for a rate
+        question even when the approximate vector index buries it.
+        """
+        tokens = _heading_tokens(query)
+        if not tokens:
+            return []
+        heading = Chunk.metadata_json["heading_path"].astext
+        conditions = [
+            Document.title.ilike(f"%{token}%") | heading.ilike(f"%{token}%") for token in tokens
+        ]
+        matches: ColumnElement[int] = case((conditions[0], 1), else_=0)
+        for condition in conditions[1:]:
+            matches = matches + case((condition, 1), else_=0)
+        columns = [
+            Chunk.id,
+            Chunk.document_id,
+            Chunk.content,
+            Chunk.metadata_json,
+            Document.published_at,
+            matches.label("matches"),
+        ]
+        if include_embeddings:
+            columns.append(Chunk.embedding)
+        stmt = select(*columns).join(Document, Chunk.document_id == Document.id)
+        stmt = apply_metadata_filters(stmt, filters)
+        stmt = stmt.where(matches > 0).order_by(matches.desc()).limit(top_k)
+        rows = (await self.session.execute(stmt)).mappings().all()
+        logger.debug("Heading search returned %d candidates", len(rows))
+        return [
+            RetrievalResult(
+                chunk_id=row["id"],
+                document_id=row["document_id"],
+                content=row["content"],
+                score=min(1.0, float(row["matches"]) / len(tokens)),
+                vector_score=None,
+                keyword_score=min(1.0, float(row["matches"]) / len(tokens)),
+                metadata={
+                    **(row["metadata_json"] or {}),
+                    "published_at": (
+                        row["published_at"].isoformat() if row["published_at"] else None
+                    ),
+                },
                 embedding=list(row["embedding"]) if include_embeddings else None,
             )
             for row in rows

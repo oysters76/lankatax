@@ -87,7 +87,7 @@ async def test_run_experiment_writes_the_dataset_and_experiment_csvs(
 
     name, path, rows = await run_experiment(loaded, _StubClient(), None, 4)  # type: ignore[arg-type]
 
-    assert name.startswith("lankatax-golden-1.0.0-")
+    assert name.startswith("lankatax-golden-1.0.1-")
     assert path == tmp_path / "experiments" / f"{name}.csv"
     assert len(rows) == 41
     with path.open(newline="", encoding="utf-8") as handle:
@@ -95,7 +95,7 @@ async def test_run_experiment_writes_the_dataset_and_experiment_csvs(
     assert len(written) == 41
     assert list(written[0]) == ["case_id", "category", "result_json", "ragas_json", "error"]
 
-    dataset_csv = tmp_path / "datasets" / "lankatax-ird-golden-1.0.0.csv"
+    dataset_csv = tmp_path / "datasets" / "lankatax-ird-golden-1.0.1.csv"
     with dataset_csv.open(newline="", encoding="utf-8") as handle:
         assert len(list(csv.DictReader(handle))) == 41
 
@@ -263,7 +263,7 @@ async def test_run_evaluation_parses_a_full_sweep(
     assert run.metrics.total_cases == 41
     assert run.metrics.total_steps == 42
     assert run.metadata.dataset_sha256 == loaded.sha256
-    assert run.ragas_experiment_name.startswith("lankatax-golden-1.0.0-")
+    assert run.ragas_experiment_name.startswith("lankatax-golden-1.0.1-")
     assert Path(run.ragas_experiment_path).exists()
     assert "ragas_faithfulness" not in {item.name for item in run.gate.items}
     assert run.gate.passed is False

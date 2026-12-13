@@ -2,7 +2,7 @@
 # eval/datasets/ird-core-v1/; edit those, not this file. The dataset SHA-256
 # covers this manifest and every included file, so any edit invalidates a
 # stored baseline.
-version: "1.0.0"
+version: "1.0.1"
 name: "IRD Sri Lanka golden set"
 source_snapshot: 2026-12-13
 description: >

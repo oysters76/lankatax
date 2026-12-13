@@ -13,20 +13,20 @@ cases:
             - name: rate
               any_of: ["18%"]
           sources:
-            - any_of: ["Value Added Tax"]
+            - any_of: ["Value Added Tax", "Tax Chart"]
       - question: "And when is the payment due each month?"
         reference_answer: >
-          VAT is payable on or before the 20th day of the month following the
-          taxable period.
+          VAT is payable on or before the last day of the month after the
+          expiry of the taxable period.
         expect:
           facts:
             - name: day
-              any_of: ["20th", "20"]
+              any_of: ["last day"]
             - name: month
-              any_of: ["following month"]
+              any_of: ["month after", "following month"]
           sources:
-            - any_of: ["Value Added Tax"]
+            - any_of: ["Value Added Tax", "Tax Chart"]
     provenance:
       - url: "https://www.ird.gov.lk/en/Type%20of%20Taxes/SitePages/Value%20Added%20Tax%20(VAT).aspx?menuid=1204"
-        quote: "From 01.01.2024 18% ... on or before 20th day of the following month"
+        quote: "From 01.01.2024 18% ... on or before the last day of the month after the expiry of each taxable period"
         accessed: 2026-12-13

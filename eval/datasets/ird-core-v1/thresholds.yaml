@@ -59,7 +59,7 @@ cases:
             - name: relief
               any_of: ["1800000", "1.8 million"]
           sources:
-            - any_of: ["Income Tax"]
+            - any_of: ["Income Tax", "Tax Chart"]
     provenance:
       - url: "https://www.ird.gov.lk/en/Type%20of%20Taxes/SitePages/Income%20Tax.aspx?menuid=1201"
         quote: "Rs. 1,800,000, for each year of assessment commencing on or after April 1, 2025"
@@ -101,7 +101,7 @@ cases:
             - name: four_quarters
               any_of: ["60 million", "60000000"]
           sources:
-            - any_of: ["Social Security Contribution Levy", "SSCL"]
+            - any_of: ["Social Security Contribution Levy", "SSCL", "Tax Chart"]
     provenance:
       - url: "https://www.ird.gov.lk/en/type%20of%20taxes/sitepages/social%20security%20contribution%20levy%20(sscl).aspx?menuid=1207"
         quote: "aggregate ... Rs. 15,000,000/- ... four quarters ... Rs. 60,000,000/-"

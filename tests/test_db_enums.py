@@ -10,7 +10,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from lankatax_ai.backend.db import models
 from lankatax_ai.backend.db.models import SearchLog
 from lankatax_ai.backend.types import (
-    ChunkStrategy,
     DocumentKind,
     LlmProvider,
     QueryType,
@@ -20,7 +19,6 @@ from lankatax_ai.backend.types import (
 
 PERSISTED_ENUMS: list[tuple[str, PgEnum, type[Enum]]] = [
     ("document_kind", models.document_kind_enum, DocumentKind),
-    ("chunk_strategy", models.chunk_strategy_enum, ChunkStrategy),
     ("search_source", models.search_source_enum, SearchSource),
     ("search_mode", models.search_mode_enum, SearchMode),
     ("query_type", models.query_type_enum, QueryType),

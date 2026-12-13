@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
@@ -73,6 +74,13 @@ def test_the_most_recent_year_wins() -> None:
     result = _result(title="Consolidation 2015 of Act No. 10 of 2006")
 
     assert document_year(result) == 2015
+
+
+def test_published_date_wins_over_the_title_year() -> None:
+    result = _result(title="Consolidation 2015 of Act No. 10 of 2006")
+    result.metadata["published_at"] = datetime(2026, 1, 1, tzinfo=UTC)
+
+    assert document_year(result) == 2026
 
 
 def test_a_current_page_overtakes_a_near_tie_from_an_old_gazette() -> None:
@@ -176,3 +184,34 @@ def test_trim_weak_is_a_no_op_when_disabled():
     weak = RetrievalResult(uuid4(), uuid4(), "weak", 0.1, None, None, {})
 
     assert trim_weak([weak], floor_ratio=0.0) == [weak]
+
+
+def test_prefer_fresh_drops_stale_documents_when_a_current_one_competes() -> None:
+    from lankatax_ai.backend.rag.ranking import prefer_fresh
+
+    old = _result(title="Gazette 2006", score=0.6)
+    current = _result(title="VAT Notice 2026", score=0.4)
+
+    kept = prefer_fresh([old, current], current_year=2026)
+
+    assert [result.metadata["document_title"] for result in kept] == ["VAT Notice 2026"]
+
+
+def test_prefer_fresh_falls_back_when_only_stale_material_exists() -> None:
+    from lankatax_ai.backend.rag.ranking import prefer_fresh
+
+    old = _result(title="Gazette 2006", score=0.6)
+
+    assert prefer_fresh([old], current_year=2026) == [old]
+
+
+def test_lexical_prior_rewards_a_matching_heading() -> None:
+    from lankatax_ai.backend.rag.ranking import apply_lexical_prior
+
+    matching = _result(title="Tax Chart 2025/2026", score=0.4)
+    matching.metadata["heading_path"] = ["Tax Rates for Individuals"]
+    other = _result(title="Corporate Return Guide", score=0.4)
+
+    ranked = apply_lexical_prior([other, matching], "individual income tax rates")
+
+    assert ranked[0].metadata["document_title"] == "Tax Chart 2025/2026"
