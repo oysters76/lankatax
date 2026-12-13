@@ -213,7 +213,7 @@ class _FakeRetriever:
     def __init__(self, error: Exception | None = None) -> None:
         self._error = error
 
-    async def search(self, query, *, mode, top_k, filters, include_embeddings):
+    async def search(self, query, *, mode, top_k, filters, include_embeddings, candidate_k=None):
         if self._error is not None:
             raise self._error
         return [_result()][:top_k]

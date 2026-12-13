@@ -18,6 +18,7 @@ from lankatax_ai.backend.rag.ranking import (
     SourcePrior,
     apply_source_prior,
     diversify,
+    prefer_fresh,
     trim_weak,
 )
 from lankatax_ai.backend.rag.types import RetrievalResult
@@ -74,6 +75,7 @@ async def search(
                     text,
                     mode=options.mode,
                     top_k=options.top_k,
+                    candidate_k=options.candidate_k,
                     filters=options.filters,
                     include_embeddings=options.include_context,
                 )
@@ -95,6 +97,13 @@ async def search(
 
     if options.relative_score_floor > 0 and results and not cache_hit:
         results = trim_weak(results, floor_ratio=options.relative_score_floor)
+
+    if options.prefer_fresh and results and not cache_hit:
+        results = prefer_fresh(
+            results,
+            current_year=datetime.now(UTC).year,
+            max_age_years=options.max_document_age_years,
+        )
 
     if options.recency_prior and results and not cache_hit:
         results = apply_source_prior(results, SourcePrior(current_year=datetime.now(UTC).year))

@@ -40,6 +40,7 @@ class Retriever(Protocol):
         top_k: int,
         filters: MetadataFilters | None,
         include_embeddings: bool,
+        candidate_k: int | None = None,
     ) -> list[RetrievalResult]: ...
 
 
@@ -66,6 +67,9 @@ class SearchOptions:
     mode: SearchMode = SearchMode.hybrid
     filters: MetadataFilters = dataclasses.field(default_factory=MetadataFilters)
     top_k: int = limits.DEFAULT_TOP_K
+    # Retrieve deeper than the final answer so ranking can pick from a wider set;
+    # None means "exactly top_k".
+    candidate_k: int | None = None
     rerank: bool = False
     multi_query: bool = False
     use_cache: bool = True
@@ -81,9 +85,15 @@ class SearchOptions:
     # cap stops near-duplicate chunks from one document filling every slot.
     relative_score_floor: float = 0.0
     max_chunks_per_document: int = 0
+    # Answer-side freshness: current documents win; older ones only fill in when
+    # nothing current covers the question.
+    prefer_fresh: bool = False
+    max_document_age_years: int = 5
 
     def __post_init__(self) -> None:
         require_range("Top-k", self.top_k, limits.MIN_TOP_K, limits.MAX_TOP_K)
+        if self.candidate_k is not None:
+            require_range("Candidate-k", self.candidate_k, self.top_k, limits.MAX_CANDIDATE_K)
         require_range(
             "Vector weight", self.vector_weight, limits.MIN_VECTOR_WEIGHT, limits.MAX_VECTOR_WEIGHT
         )

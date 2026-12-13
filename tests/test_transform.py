@@ -119,3 +119,21 @@ def test_an_html_only_change_changes_the_page_hash():
 
     assert plain is not None and table is not None
     assert plain.content_hash != table.content_hash
+
+
+def test_a_page_document_keeps_its_inferred_publication_date():
+    dated = to_document(
+        AsyncCrawlerFetchResult(
+            url="https://www.ird.gov.lk/tax_chart_2526.aspx",
+            entry=_make_entry(),
+            parsed_page=AsyncCrawlerParsedPage(
+                title="Tax Chart", text="Rates", raw_html="<p>Rates</p>", pdf_links=[]
+            ),
+        )
+    )
+    undated = to_document(_page_result("<html><body>Tax chart</body></html>"))
+
+    assert dated is not None and dated.published_at is not None
+    assert dated.date_source == "url"
+    assert dated.date_precision == "year"
+    assert undated is not None and undated.published_at is None

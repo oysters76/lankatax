@@ -73,6 +73,7 @@ def chunk_structural(doc: Document, config: ChunkConfig) -> list[Chunk]:
         groups = group_blocks(blocks)
         logger.debug("Parsed %d blocks into %d groups", len(blocks), len(groups))
         texts = merge_blocks_to_chunks(groups, config)
+        texts = _ensure_coverage(texts, doc.raw_text, config)
         return [make_chunk(t, doc, config, i) for i, t in enumerate(texts)]
     elif doc.document_kind == DocumentKind.pdf.value:
         pages = split_pages(doc.raw_text)
@@ -92,3 +93,31 @@ def chunk_structural(doc: Document, config: ChunkConfig) -> list[Chunk]:
         return chunks
     else:
         raise ValueError(f"Unknown document kind: {doc.document_kind}")
+
+
+MIN_HTML_COVERAGE = 0.6
+
+
+def _ensure_coverage(texts: list[str], raw_text: str, config: ChunkConfig) -> list[str]:
+    """Fall back to the extracted text when the HTML blocks miss most of it.
+
+    Some IRD pages render rows as bare text and ``<br>`` with no paragraph or
+    table wrapper, so the block parser sees almost nothing while ``raw_text``
+    holds the whole page. Losing that content silently is worse than chunking it
+    without headings.
+    """
+    if not raw_text:
+        return texts
+
+    covered = sum(len(text) for text in texts)
+    if covered >= MIN_HTML_COVERAGE * len(raw_text):
+        return texts
+
+    logger.warning(
+        "HTML blocks cover %d of %d characters; chunking raw_text instead",
+        covered,
+        len(raw_text),
+    )
+    lines = [line.strip() for line in raw_text.splitlines() if line.strip()]
+    blocks = [RawBlock(block_type=BlockType.paragraph, content=line) for line in lines]
+    return merge_blocks_to_chunks([blocks], config)
