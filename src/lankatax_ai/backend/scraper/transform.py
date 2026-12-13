@@ -14,7 +14,9 @@ def to_document(result: AsyncCrawlerFetchResult) -> Document | None:
             title=result.parsed_page.title,
             raw_text=result.parsed_page.text,
             category=result.entry.category.value,
-            content_hash=compute_hash(result.parsed_page.text),
+            # The chunker reads raw_html, so an HTML-only change must still
+            # mark the document for re-ingestion.
+            content_hash=compute_hash(result.parsed_page.text + result.parsed_page.raw_html),
             raw_html=result.parsed_page.raw_html,
             document_kind=result.entry.kind.value,
         )

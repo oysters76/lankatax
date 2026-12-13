@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import pytest
 
+from lankatax_ai.backend.db.models import Document
 from lankatax_ai.backend.documents.page_marker import format_page_marker
 from lankatax_ai.backend.ingestion.chunker.common import (
     extract_pages_and_clean,
     merge_blocks_to_chunks,
 )
+from lankatax_ai.backend.ingestion.chunker.structural import chunk_structural
 from lankatax_ai.backend.ingestion.types import BlockType, ChunkConfig, RawBlock
 
 pytestmark = pytest.mark.unit
@@ -29,3 +31,36 @@ def test_chunk_starting_with_overlap_keeps_the_previous_page():
     assert len(chunks) == 2
     page_start, page_end, _ = extract_pages_and_clean(chunks[1])
     assert (page_start, page_end) == (1, 2)
+
+
+def _page(raw_html: str) -> Document:
+    return Document(
+        url="https://www.ird.gov.lk/tax_chart",
+        title="Tax Chart 2025/2026",
+        raw_text="",
+        raw_html=raw_html,
+        category="publication",
+        content_hash="x",
+        document_kind="page",
+    )
+
+
+def test_a_table_row_keeps_its_label_and_value_together():
+    html = """
+    <div>
+      <h2>Tax Rates for Companies</h2>
+      <table>
+        <tr><th colspan="2">Standard Rate</th></tr>
+        <tr><td>Taxable income of a company</td><td>30%</td></tr>
+      </table>
+      <h2>Reliefs</h2>
+      <p>Personal relief is Rs. 1,800,000.</p>
+    </div>
+    """
+
+    chunks = chunk_structural(_page(html), ChunkConfig())
+    text = "\n".join(chunk.content for chunk in chunks)
+
+    assert "Taxable income of a company | 30%" in text
+    assert "Standard Rate" in text
+    assert "Companies" in text

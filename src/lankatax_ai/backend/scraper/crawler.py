@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import logging
 import random
 import re
@@ -14,6 +15,7 @@ from bs4 import BeautifulSoup as bs
 from httpx import Timeout
 
 from lankatax_ai.backend.scraper.registry import ScrapableURL
+from lankatax_ai.backend.scraper.tables import flatten_tables
 from lankatax_ai.backend.scraper.types import (
     AsyncCrawlerErrorKind,
     AsyncCrawlerFetchResult,
@@ -179,6 +181,12 @@ class AsyncCrawler:
     def parse_page(
         self, html: str, base_url: str, selectors: list[str] = CONTENT_SELECTORS
     ) -> AsyncCrawlerParsedPage:
+        """Turn a page into text, keeping each table row on one line.
+
+        ``get_text`` emits one line per cell, which separates a rate from the
+        label it belongs to; the IRR tables on ird.gov.lk then read as a list of
+        numbers. Flattening rows to ``cell | cell`` keeps the association.
+        """
         soup = bs(html, "html.parser")
 
         for noscript in soup.find_all("noscript"):
@@ -199,7 +207,11 @@ class AsyncCrawler:
                 seen.add(id(el))
                 for parent in el.parents:
                     seen.add(id(parent))
-                text = el.get_text(separator="\n", strip=True)
+                # The chunker parses raw_html and needs the table markup, so
+                # flatten a copy for the text and keep the element untouched.
+                text_el = copy.copy(el)
+                flatten_tables(text_el)
+                text = text_el.get_text(separator="\n", strip=True)
                 if text:
                     parts_text.append(text)
                     parts_html.append(str(el))

@@ -50,7 +50,9 @@ def test_page_result_converts():
     assert record.title == "Income Tax"
     assert record.raw_text == "Income tax is charged on all persons."
     assert record.category == "tax_info"
-    assert record.content_hash == compute_hash("Income tax is charged on all persons.")
+    assert record.content_hash == compute_hash(
+        "Income tax is charged on all persons." + "<div>Income tax is charged on all persons.</div>"
+    )
     assert record.raw_html != ""
     assert record.document_kind == "page"
 
@@ -95,3 +97,25 @@ def test_page_takes_priority_over_pdf():
     assert record is not None
     assert record.title == "Page Title"
     assert record.raw_text == "Page content"
+
+
+def _page_result(raw_html: str):
+    return AsyncCrawlerFetchResult(
+        url="https://www.ird.gov.lk/tax-chart",
+        entry=_make_entry(),
+        parsed_page=AsyncCrawlerParsedPage(
+            title="Tax Chart",
+            text="Tax Rates for Companies",
+            raw_html=raw_html,
+            pdf_links=[],
+        ),
+    )
+
+
+def test_an_html_only_change_changes_the_page_hash():
+    """The chunker parses raw_html, so its changes must invalidate the hash."""
+    plain = to_document(_page_result("<p>30%</p>"))
+    table = to_document(_page_result("<table><tr><td>30%</td></tr></table>"))
+
+    assert plain is not None and table is not None
+    assert plain.content_hash != table.content_hash
