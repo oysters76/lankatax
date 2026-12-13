@@ -16,6 +16,9 @@ class QueryPreprocessor:
         self._terms: list[str] = json.loads((data_dir / "tax_terms.json").read_text())
         self._fuzzy_threshold = fuzzy_threshold
         self._term_words: set[str] = {word for phrase in self._terms for word in phrase.split()}
+        self._synonyms: dict[str, list[str]] = json.loads(
+            (data_dir / "tax_synonyms.json").read_text()
+        )
         signals: dict[str, list[str]] = json.loads((data_dir / "query_signals.json").read_text())
         self._calculation_signals: list[str] = signals["calculation"]
         self._procedural_signals: list[str] = signals["procedural"]
@@ -23,6 +26,7 @@ class QueryPreprocessor:
     def process(self, query: str) -> PreprocessedQuery:
         corrected = self._correct_spelling(query)
         expanded = self._expand_acronyms(corrected)
+        expanded = self._expand_synonyms(expanded)
         query_type = self._classify(expanded)
         return PreprocessedQuery(
             original=query,
@@ -49,6 +53,23 @@ class QueryPreprocessor:
             else:
                 expanded.append(self._insert(token, stripped, f"{key} {self._acronyms[key]}"))
         return " ".join(expanded)
+
+    def _expand_synonyms(self, query: str) -> str:
+        """Append the other word for a term, so both spellings can match.
+
+        The corpus writes "Tax Rates for Companies" where a caller asks about the
+        "corporate" rate; retrieval is lexical as well as vector, so the synonym
+        has to be searchable too.
+        """
+        present = {token.strip(string.punctuation).lower() for token in query.split()}
+        extra: list[str] = []
+        for token in sorted(present, key=len, reverse=True):
+            for synonym in self._synonyms.get(token, []):
+                if synonym not in present and synonym not in extra:
+                    extra.append(synonym)
+        if not extra:
+            return query
+        return f"{query} {' '.join(extra)}"
 
     @staticmethod
     def _insert(token: str, stripped: str, replacement: str) -> str:

@@ -8,11 +8,18 @@ Formatting stays in the caller.
 from __future__ import annotations
 
 import time
+from datetime import UTC, datetime
 
 from lankatax_ai.backend.analytics.types import SearchTiming
 from lankatax_ai.backend.llm.embeddings import EMBEDDING_MODEL
 from lankatax_ai.backend.rag.context_builder import ContextBuilder
 from lankatax_ai.backend.rag.query_preprocessor import QueryPreprocessor
+from lankatax_ai.backend.rag.ranking import (
+    SourcePrior,
+    apply_source_prior,
+    diversify,
+    trim_weak,
+)
 from lankatax_ai.backend.rag.types import RetrievalResult
 from lankatax_ai.backend.services.errors import ValidationError
 from lankatax_ai.backend.services.protocols import SessionFactory
@@ -85,6 +92,19 @@ async def search(
         reranker = deps.reranker_factory(options.llm_provider, options.rerank_threshold)
         results = await reranker.rerank(query, results, top_k=options.top_k)
         rerank_end = time.perf_counter()
+
+    if options.relative_score_floor > 0 and results and not cache_hit:
+        results = trim_weak(results, floor_ratio=options.relative_score_floor)
+
+    if options.recency_prior and results and not cache_hit:
+        results = apply_source_prior(results, SourcePrior(current_year=datetime.now(UTC).year))
+
+    if options.max_chunks_per_document > 0 and results:
+        results = diversify(
+            results,
+            max_per_document=options.max_chunks_per_document,
+            top_k=options.top_k,
+        )
 
     context: str | None = None
     if options.include_context and results:

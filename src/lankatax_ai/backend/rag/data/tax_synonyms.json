@@ -1,0 +1,10 @@
+{
+  "corporate": ["company", "companies"],
+  "company": ["corporate", "companies"],
+  "companies": ["corporate", "company"],
+  "individual": ["person"],
+  "person": ["individual"],
+  "threshold": ["limit"],
+  "limit": ["threshold"],
+  "deadline": ["due date"]
+}

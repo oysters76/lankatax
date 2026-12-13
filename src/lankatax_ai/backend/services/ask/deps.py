@@ -131,4 +131,7 @@ def _search_options(options: AskOptions) -> SearchOptions:
         include_context=False,
         use_cache=False,
         llm_provider=options.provider,
+        recency_prior=True,
+        relative_score_floor=0.6,
+        max_chunks_per_document=2,
     )

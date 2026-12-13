@@ -45,3 +45,22 @@ def test_close_typos_are_corrected():
 
 def test_unknown_words_keep_their_case():
     assert QueryPreprocessor().process("Income Tax overview").expanded == ("Income Tax overview")
+
+
+def test_a_corporate_query_also_searches_for_company():
+    processed = QueryPreprocessor().process("What is the standard corporate income tax rate?")
+
+    assert processed.expanded.endswith("company companies")
+    assert "corporate" in processed.expanded
+
+
+def test_a_company_query_also_searches_for_corporate():
+    processed = QueryPreprocessor().process("tax rates for companies")
+
+    assert "corporate" in processed.expanded
+
+
+def test_synonyms_are_not_repeated():
+    processed = QueryPreprocessor().process("corporate company rate")
+
+    assert processed.expanded.count("companies") == 1
