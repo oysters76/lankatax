@@ -134,4 +134,7 @@ def _search_options(options: AskOptions) -> SearchOptions:
         recency_prior=True,
         relative_score_floor=0.6,
         max_chunks_per_document=2,
+        # `prefer_fresh` measured worse on the golden set (it drops old documents
+        # that hold the correct stable rule), so it stays available but off.
+        prefer_fresh=False,
     )

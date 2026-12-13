@@ -72,6 +72,7 @@ class _StubRetriever:
         top_k: int,
         filters: MetadataFilters | None,
         include_embeddings: bool,
+        candidate_k: int | None = None,
     ) -> list[RetrievalResult]:
         self.calls.append(
             {
@@ -235,6 +236,26 @@ async def test_answer_ranking_trims_weak_and_caps_duplicates():
     )
 
     assert [result.content for result in outcome.results] == ["same", "same"]
+
+
+async def test_prefer_fresh_surfaces_the_current_document():
+    old = _source(title="Gazette 2006", kind="pdf", score=0.90)
+    current = _source(title="Tax Chart 2026", kind="page", score=0.50)
+    retriever = _StubRetriever([[old, current]])
+
+    outcome = await _run(retriever, options=_options(top_k=2, prefer_fresh=True))
+
+    assert [result.metadata["document_title"] for result in outcome.results] == ["Tax Chart 2026"]
+
+
+async def test_prefer_fresh_is_off_by_default():
+    old = _source(title="Gazette 2006", kind="pdf", score=0.90)
+    current = _source(title="Tax Chart 2026", kind="page", score=0.50)
+    retriever = _StubRetriever([[old, current]])
+
+    outcome = await _run(retriever, options=_options(top_k=2))
+
+    assert outcome.results == [old, current]
 
 
 async def test_forwards_options_to_retriever():

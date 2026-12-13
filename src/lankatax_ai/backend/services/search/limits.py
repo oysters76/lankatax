@@ -9,6 +9,7 @@ from __future__ import annotations
 
 MIN_TOP_K = 1
 MAX_TOP_K = 50
+MAX_CANDIDATE_K = 100
 DEFAULT_TOP_K = 5
 
 MIN_VECTOR_WEIGHT = 0.0
