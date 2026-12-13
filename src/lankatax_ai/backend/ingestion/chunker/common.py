@@ -75,6 +75,8 @@ def make_chunk(
             order=order,
             page_start=page_start,
             page_end=page_end,
+            published_at=doc.published_at.isoformat() if doc.published_at else None,
+            date_precision=doc.date_precision,
         ),
         token_count=token_size(content),
         chunk_strategy=config.strategy,

@@ -21,6 +21,8 @@ __all__ = [
     "apply_source_prior",
     "diversify",
     "document_year",
+    "prefer_fresh",
+    "publication_year",
     "trim_weak",
 ]
 
@@ -48,13 +50,21 @@ class SourcePrior:
         bonus = 0.0
         if str(result.metadata.get("document_kind") or "") in _PAGE_KINDS:
             bonus += self.page_bonus
-        year = document_year(result)
+        year = publication_year(result)
         if year is not None:
             if year >= self.current_year - 1:
                 bonus += self.recent_bonus
             elif year <= self.stale_before:
                 bonus -= self.stale_penalty
         return bonus
+
+
+def publication_year(result: RetrievalResult) -> int | None:
+    """The year of the stored publication date, falling back to the title/URL."""
+    stored = result.metadata.get("published_at")
+    if isinstance(stored, str) and len(stored) >= 4 and stored[:4].isdigit():
+        return int(stored[:4])
+    return document_year(result)
 
 
 def document_year(result: RetrievalResult) -> int | None:
@@ -115,3 +125,29 @@ def diversify(
         if top_k is not None and len(kept) >= top_k:
             break
     return kept
+
+
+def prefer_fresh(
+    results: Sequence[RetrievalResult],
+    *,
+    current_year: int,
+    max_age_years: int = 5,
+    fallback: bool = True,
+) -> list[RetrievalResult]:
+    """Keep current documents, unless nothing current competes with them.
+
+    A score nudge cannot beat a strong lexical match on an old Act, so for
+    current-rate questions the old material is removed outright. The fallback
+    matters: when the corpus only has older material for a topic, dropping it
+    would turn a correct answer into a refusal.
+    """
+    if not results:
+        return list(results)
+
+    cutoff = current_year - max_age_years
+    fresh = [
+        result for result in results if (year := publication_year(result)) is None or year >= cutoff
+    ]
+    if fresh or not fallback:
+        return fresh
+    return list(results)

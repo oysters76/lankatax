@@ -11,6 +11,8 @@ from lankatax_ai.backend.rag.ranking import (
     apply_source_prior,
     diversify,
     document_year,
+    prefer_fresh,
+    publication_year,
     trim_weak,
 )
 from lankatax_ai.backend.rag.types import RetrievalResult
@@ -176,3 +178,74 @@ def test_trim_weak_is_a_no_op_when_disabled():
     weak = RetrievalResult(uuid4(), uuid4(), "weak", 0.1, None, None, {})
 
     assert trim_weak([weak], floor_ratio=0.0) == [weak]
+
+
+def test_a_stored_publication_date_beats_a_year_in_the_url():
+    result = RetrievalResult(
+        uuid4(),
+        uuid4(),
+        "text",
+        0.5,
+        None,
+        None,
+        {
+            "document_title": "VAT page",
+            "from_url": "https://ird.gov.lk/vat.aspx?menuid=1204",
+            "published_at": "2026-06-03",
+            "date_precision": "day",
+        },
+    )
+
+    assert publication_year(result) == 2026
+    assert PRIOR.adjustment(result) == pytest.approx(PRIOR.recent_bonus)
+
+
+def test_a_stored_old_date_is_penalised_even_without_a_year_in_the_url():
+    result = RetrievalResult(
+        uuid4(),
+        uuid4(),
+        "text",
+        0.5,
+        None,
+        None,
+        {
+            "document_title": "Notice",
+            "from_url": "https://ird.gov.lk/n1.pdf",
+            "published_at": "2012-03-01",
+        },
+    )
+
+    assert PRIOR.adjustment(result) == pytest.approx(-PRIOR.stale_penalty)
+
+
+def test_a_document_without_a_stored_date_still_uses_the_title_year():
+    result = RetrievalResult(
+        uuid4(), uuid4(), "text", 0.5, None, None, {"document_title": "Gazette 2006"}
+    )
+
+    assert publication_year(result) == 2006
+
+
+def test_prefer_fresh_drops_superseded_documents():
+    old = _result(title="Gazette 2006", score=0.9)
+    current = _result(title="Tax Chart 2026", kind="page", score=0.5)
+
+    assert prefer_fresh([old, current], current_year=2026) == [current]
+
+
+def test_prefer_fresh_keeps_old_documents_when_nothing_current_competes():
+    only_old = [_result(title="IR Act No. 24 of 2017", score=0.6)]
+
+    assert prefer_fresh(only_old, current_year=2026) == only_old
+
+
+def test_prefer_fresh_keeps_undated_documents():
+    undated = _result(title="Undated circular", score=0.5)
+
+    assert prefer_fresh([undated], current_year=2026) == [undated]
+
+
+def test_prefer_fresh_can_be_strict():
+    old = _result(title="Gazette 2006", score=0.9)
+
+    assert prefer_fresh([old], current_year=2026, fallback=False) == []

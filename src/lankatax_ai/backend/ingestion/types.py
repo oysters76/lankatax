@@ -25,6 +25,8 @@ class ChunkCitationMeta:
     order: int = 0
     page_start: int | None = None
     page_end: int | None = None
+    published_at: str | None = None
+    date_precision: str | None = None
 
 
 @dataclasses.dataclass
