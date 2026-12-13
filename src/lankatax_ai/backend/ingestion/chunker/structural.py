@@ -72,7 +72,7 @@ def chunk_structural(doc: Document, config: ChunkConfig) -> list[Chunk]:
         blocks = parse_html_to_blocks(doc.raw_html or "")
         groups = group_blocks(blocks)
         logger.debug("Parsed %d blocks into %d groups", len(blocks), len(groups))
-        texts = merge_blocks_to_chunks(groups, config)
+        texts = _merge_with_tables_apart(groups, config)
         texts = _ensure_coverage(texts, doc.raw_text, config)
         return [make_chunk(t, doc, config, i) for i, t in enumerate(texts)]
     elif doc.document_kind == DocumentKind.pdf.value:
@@ -121,3 +121,35 @@ def _ensure_coverage(texts: list[str], raw_text: str, config: ChunkConfig) -> li
     lines = [line.strip() for line in raw_text.splitlines() if line.strip()]
     blocks = [RawBlock(block_type=BlockType.paragraph, content=line) for line in lines]
     return merge_blocks_to_chunks([blocks], config)
+
+
+MIN_TABLE_CHARS = 120
+
+
+def _merge_with_tables_apart(groups: list[list[RawBlock]], config: ChunkConfig) -> list[str]:
+    """Merge prose freely, but keep each table chunk on its own.
+
+    A table merged into a 2k-character chunk is diluted by unrelated rows and its
+    embedding stops matching questions about any single row: the corporate rate
+    table inside the tax chart was unreachable by retrieval (it never entered the
+    top 100 candidates) until tables got their own chunk. A one-row table rides
+    with the surrounding prose instead of becoming a fragment.
+    """
+    units: list[list[list[RawBlock]]] = []
+    buffer: list[list[RawBlock]] = []
+    for group in groups:
+        if any(block.block_type is BlockType.table for block in group):
+            if buffer:
+                units.append(buffer)
+                buffer = []
+            rendered = " ".join(merge_blocks_to_chunks([group], config))
+            if len(rendered) < MIN_TABLE_CHARS:
+                buffer.append(group)
+                continue
+            units.append([group])
+        else:
+            buffer.append(group)
+    if buffer:
+        units.append(buffer)
+
+    return [text for unit in units for text in merge_blocks_to_chunks(unit, config)]

@@ -195,13 +195,15 @@ def _sources_check(rules: list[SourceRule], response: AskResult) -> CheckResult:
     # Compare with spaces removed: document titles appear as "StampDuty" and
     # "VATRefund" as often as they do separated, and a source rule should not
     # depend on that.
+    # Titles arrive as "StampDuty", "tax_chart_2526" or "Value Added Tax": a
+    # source rule should match the words, not the separators between them.
     haystacks = [
-        normalize(f"{citation.title} {unquote(citation.url or '')}").replace(" ", "")
+        _compact(f"{citation.title} {unquote(citation.url or '')}")
         for citation in response.citations
     ]
     missing: list[str] = []
     for rule in rules:
-        wanted = [normalize(value).replace(" ", "") for value in rule.any_of]
+        wanted = [_compact(value) for value in rule.any_of]
         if not any(want in hay for hay in haystacks for want in wanted):
             missing.append(rule.any_of[0])
     return CheckResult(
@@ -209,6 +211,11 @@ def _sources_check(rules: list[SourceRule], response: AskResult) -> CheckResult:
         passed=not missing,
         detail=f"no citation matched: {missing}" if missing else "",
     )
+
+
+def _compact(text: str) -> str:
+    """Lower-case letters and digits only, so separators cannot break a match."""
+    return re.sub(r"[^a-z0-9]", "", normalize(text))
 
 
 def _facts_check(facts: list[Fact], response: AskResult) -> CheckResult:
