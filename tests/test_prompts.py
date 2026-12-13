@@ -619,3 +619,14 @@ def test_the_output_guard_treats_paraphrase_and_formatting_as_equivalent():
     assert "15 per centum" in system
     # Grounding must not depend on which block the draft numbered.
     assert "whether or not it is the block the sentence cites" in system
+
+
+def test_the_answer_prompt_prefers_current_documents():
+    prompt = get_prompt("answer")
+    system = " ".join(" ".join(content.split()) for _, content in prompt.messages)
+
+    assert prompt.version == "v4"
+    assert "Prefer the most recent document" in system
+    assert "do not cite the superseded document" in system
+    assert "Be complete" in system
+    assert "Reproduce the rule, including its qualifiers" in system
