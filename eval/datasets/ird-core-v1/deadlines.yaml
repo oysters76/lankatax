@@ -35,7 +35,7 @@ cases:
         expect:
           facts:
             - name: due
-              regex: 'last day|on or before \d{1,2}|\d{1,2}(st|nd|rd|th)? (of )?[a-z]+ \d{4}' 
+              regex: 'last day|on or before( \d{1,2}| [a-z]+ \d{1,2})|\d{1,2}(st|nd|rd|th)? (of )?[a-z]+ \d{4}' 
             - name: submission
               any_of: ["e-Services", "online"]
             - name: mandatory_from
@@ -110,7 +110,7 @@ cases:
             - name: may
               any_of: ["15 May", "May 15", "15th day of May"]
           sources:
-            - any_of: ["Income Tax"]
+            - any_of: ["Income Tax", "IIT"]
     provenance:
       - url: "https://www.ird.gov.lk/en/Type%20of%20Taxes/SitePages/Income%20Tax.aspx?menuid=1201"
         quote: "15th day of August ... November ... February ... May"

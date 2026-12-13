@@ -38,6 +38,8 @@ def test_normalize_folds_money_percent_ordinals_and_markers() -> None:
     assert normalize("The rate is 18% [1].") == "rate is 18%."
     assert normalize("15th of August") == "15 august"
     assert normalize("the twentieth day of the month") == "20 day month"
+    assert normalize("within fifteen days") == "within 15 days"
+    assert normalize("within fifteen days") == normalize("within 15 days")
     assert normalize("January 01, 2022") == "january 1 2022"
     assert normalize("LKR 50") == "rs 50"
     assert normalize("10\u201315") == "10-15"

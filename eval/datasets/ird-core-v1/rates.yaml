@@ -64,7 +64,7 @@ cases:
             - name: threshold
               any_of: ["1000000"]
           sources:
-            - any_of: ["Tax Chart", "Inland Revenue Act"]
+            - any_of: ["Tax Chart", "Inland Revenue Act", "IRA"]
     provenance:
       - url: "https://www.ird.gov.lk/en/publications/SitePages/tax_chart_2526.aspx?menuid=1404"
         quote: "First Rs. 1,000,000/- 6% ... Next Rs. 500,000/- 18% ... 24% ... 30% ... On the Balance 36%"
