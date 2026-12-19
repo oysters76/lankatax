@@ -11,6 +11,13 @@ resource "random_password" "api_auth_secret" {
   special = false
 }
 
+# Shared by the Vercel server and the API: proves an ask came through the web
+# app, which then names the visitor's address for per-client rate limits.
+resource "random_password" "ask_proxy_secret" {
+  length  = 64
+  special = false
+}
+
 resource "railway_project" "lankatax" {
   name         = var.railway_project_name
   workspace_id = var.railway_workspace_id
@@ -64,7 +71,6 @@ locals {
 
   api_env = merge(
     local.common_env,
-    var.ask_trusted_proxies != "" ? { ASK_TRUSTED_PROXIES = var.ask_trusted_proxies } : {},
     {
       API_AUTH_USERNAME                = var.api_auth_username
       API_AUTH_PASSWORD_HASH           = var.api_auth_password_hash
@@ -76,6 +82,8 @@ locals {
       ASK_RATE_LIMIT_PER_DAY           = "50"
       ASK_GLOBAL_RATE_LIMIT_PER_MINUTE = "60"
       ASK_GLOBAL_RATE_LIMIT_PER_DAY    = "1000"
+      ASK_PROXY_SECRET                 = random_password.ask_proxy_secret.result
+      ASK_REQUIRE_PROXY_SECRET         = "true"
     },
   )
 

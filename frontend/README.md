@@ -1,6 +1,6 @@
 # LankaTax web
 
-Next.js chat UI for the LankaTax API. The browser only talks to this origin: `next.config.ts` rewrites `/api/v1/*` to the API server, so there is no CORS setup and no API URL in client code.
+Next.js chat UI for the LankaTax API. The browser only talks to this origin: the route handler in `src/app/api/v1/[...path]/route.ts` forwards `/api/v1/*` to the API server, so there is no CORS setup and no API URL in client code.
 
 ## Local development
 
@@ -17,7 +17,8 @@ Open http://localhost:3000.
 
 | Variable | Default | Notes |
 | --- | --- | --- |
-| `LANKATAX_API_URL` | `http://127.0.0.1:8000` | API origin for the rewrite. Resolved at `next build`, so it is baked into the image; pass it as a Docker build arg (`docker-compose.yml` uses `http://api:8000`). |
+| `LANKATAX_API_URL` | `http://127.0.0.1:8000` | API origin the route handler forwards to. Read at request time (`docker-compose.yml` uses `http://api:8000`). |
+| `LANKATAX_PROXY_SECRET` | unset | Must equal the API's `ASK_PROXY_SECRET`. When set, each request carries it plus the visitor's address (`x-real-ip`, else the first `x-forwarded-for` entry) so the API rate limits per visitor. Those headers are trustworthy on Vercel, which sets them; behind another proxy, make sure it overwrites them. Server-side only. |
 
 ## Checks
 

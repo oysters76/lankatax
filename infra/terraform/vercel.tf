@@ -16,7 +16,17 @@ resource "vercel_project_environment_variable" "api_url" {
   value      = "https://${railway_service_domain.api.domain}"
   target     = ["production", "preview", "development"]
   sensitive  = false
-  comment    = "Railway API origin used by the Next.js rewrite proxy."
+  comment    = "Railway API origin used by the /api/v1 route handler."
+}
+
+# Sensitive values cannot target "development"; local runs leave it unset.
+resource "vercel_project_environment_variable" "proxy_secret" {
+  project_id = vercel_project.frontend.id
+  key        = "LANKATAX_PROXY_SECRET"
+  value      = random_password.ask_proxy_secret.result
+  target     = ["production", "preview"]
+  sensitive  = true
+  comment    = "Shared with the API (ASK_PROXY_SECRET); identifies visitors for rate limits."
 }
 
 resource "vercel_project_domain" "frontend" {

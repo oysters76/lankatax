@@ -689,6 +689,60 @@ def test_ask_rate_limit_returns_retry_after() -> None:
     assert int(second.headers["retry-after"]) >= 1
 
 
+PROXY_SECRET = "proxy-secret-for-tests"
+
+
+def _proxied(client_ip: str, secret: str = PROXY_SECRET) -> dict[str, str]:
+    return {"X-LankaTax-Proxy-Secret": secret, "X-LankaTax-Client-IP": client_ip}
+
+
+def test_ask_rate_limits_each_client_named_by_the_verified_proxy(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "ask_proxy_secret", SecretStr(PROXY_SECRET))
+    harness = _harness(ask_limiter=QuotaLimiter([RateLimitRule(1, 60)]))
+    client = TestClient(create_app(api_deps=harness.deps, auth_config=AUTH))
+
+    first = client.post(ASK_URL, json={"question": "q"}, headers=_proxied("198.51.100.1"))
+    other = client.post(ASK_URL, json={"question": "q"}, headers=_proxied("198.51.100.2"))
+    again = client.post(ASK_URL, json={"question": "q"}, headers=_proxied("198.51.100.1"))
+
+    assert first.status_code == 200
+    assert other.status_code == 200
+    assert again.status_code == 429
+
+
+def test_ask_ignores_the_client_ip_header_without_the_right_secret(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "ask_proxy_secret", SecretStr(PROXY_SECRET))
+    harness = _harness(ask_limiter=QuotaLimiter([RateLimitRule(1, 60)]))
+    client = TestClient(create_app(api_deps=harness.deps, auth_config=AUTH))
+
+    first = client.post(ASK_URL, json={"question": "q"}, headers=_proxied("198.51.100.1", "bad"))
+    spoofed = client.post(ASK_URL, json={"question": "q"}, headers=_proxied("198.51.100.2", "bad"))
+
+    assert first.status_code == 200
+    assert spoofed.status_code == 429
+
+
+def test_ask_refuses_direct_callers_when_the_proxy_is_required(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "ask_proxy_secret", SecretStr(PROXY_SECRET))
+    monkeypatch.setattr(settings, "ask_require_proxy_secret", True)
+    client = TestClient(create_app(api_deps=_harness().deps, auth_config=AUTH))
+
+    direct = client.post(ASK_URL, json={"question": "q"})
+    wrong = client.post(ASK_URL, json={"question": "q"}, headers=_proxied("198.51.100.1", "bad"))
+    proxied = client.post(ASK_URL, json={"question": "q"}, headers=_proxied("198.51.100.1"))
+
+    assert direct.status_code == 403
+    assert direct.json()["code"] == "forbidden"
+    assert wrong.status_code == 403
+    assert proxied.status_code == 200
+
+
 def test_ask_maps_upstream_failures_to_502() -> None:
     harness = _harness(ask_graph=_FailingGraph())
     client = TestClient(create_app(api_deps=harness.deps, auth_config=AUTH))

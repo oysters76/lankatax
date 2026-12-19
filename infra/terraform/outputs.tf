@@ -13,6 +13,12 @@ output "railway_postgres_service_id" {
   value       = railway_service.postgres.id
 }
 
+output "ask_proxy_secret" {
+  description = "API ASK_PROXY_SECRET. Set it as EVAL_PROXY_SECRET to run the eval against production: terraform output -raw ask_proxy_secret"
+  value       = random_password.ask_proxy_secret.result
+  sensitive   = true
+}
+
 output "vercel_project_id" {
   description = "Vercel project id."
   value       = vercel_project.frontend.id
