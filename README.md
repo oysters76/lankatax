@@ -37,16 +37,17 @@ The eval runs against the real `/api/v1/ask` endpoint over a 41-case golden set.
 
 Current run:
 
-- 41 of 42 steps pass
-- every answer that cites something cites a real retrieved block
-- 31 of 32 source checks pass
-- 33 of 34 fact checks pass
-- RAGAS faithfulness 0.970, relevancy 0.878, context precision 0.714, recall 1.000
-- p95 latency 13.0 s
-
-The one failing step is a tax-residency question. The answer cites the current 2026 TRC notice instead of the older Guide to Taxpayers, so the expected office and floor aren't there. I left it visible in the report.
-
-The full test suite is 754 tests.
+| Metric | Result |
+| --- | --- |
+| Eval steps | 41 of 42 pass |
+| Citation integrity | every answer that cites something cites a real retrieved block |
+| Source checks | 31 of 32 pass |
+| Fact checks | 33 of 34 pass |
+| RAGAS faithfulness | 0.970 |
+| RAGAS relevancy | 0.878 |
+| RAGAS context precision | 0.714 |
+| RAGAS recall | 1.000 |
+| p95 latency | 13.0 s |
 
 ## Architecture
 
