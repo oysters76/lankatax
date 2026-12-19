@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ShieldAlert } from "lucide-react";
 import type { AssistantTurn, Turn } from "@/types/chat";
+import { AnswerMarkdown } from "./answer-markdown";
 import { CiteCard } from "./cite-card";
 
 const REFUSALS: Record<string, { title: string; hint: string }> = {
@@ -24,45 +25,6 @@ const REFUSALS: Record<string, { title: string; hint: string }> = {
   },
 };
 
-function linkify(text: string): React.ReactNode[] {
-  return text.split(/(https?:\/\/[^\s]+)/g).map((part, i) => {
-    if (!/^https?:\/\//.test(part)) {
-      return <span key={i}>{part}</span>;
-    }
-    return (
-      <a
-        key={i}
-        href={part}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="underline underline-offset-2 hover:text-accent-amber"
-      >
-        {part}
-      </a>
-    );
-  });
-}
-
-function renderAnswer(content: string, onCiteClick: (n: number) => void): React.ReactNode[] {
-  const parts = content.split(/(\[\d+\])/g);
-  return parts.map((part, i) => {
-    const m = part.match(/^\[(\d+)\]$/);
-    if (m) {
-      const n = Number(m[1]);
-      return (
-        <button
-          key={i}
-          type="button"
-          onClick={() => onCiteClick(n)}
-          className="inline-flex items-center rounded bg-accent-amber/20 text-accent-amber px-1.5 py-0.5 font-mono text-xs align-baseline hover:bg-accent-amber/30 transition-colors"
-        >
-          [{n}]
-        </button>
-      );
-    }
-    return <span key={i}>{linkify(part)}</span>;
-  });
-}
 
 export function ChatMessage({ turn }: { turn: Turn }) {
   if (turn.role === "user") {
@@ -115,9 +77,7 @@ function AssistantMessage({ turn }: { turn: Extract<Turn, { role: "assistant" }>
       {turn.refused ? (
         <RefusalNotice turn={turn} />
       ) : (
-        <p className="text-sm sm:text-base text-ink-primary text-pretty leading-relaxed whitespace-pre-wrap">
-          {renderAnswer(turn.content, handleCiteClick)}
-        </p>
+        <AnswerMarkdown content={turn.content} onCiteClick={handleCiteClick} />
       )}
 
       {!turn.refused && citations.length > 0 && (
