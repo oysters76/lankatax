@@ -7,7 +7,7 @@
 export const STARTERS = [
   "What are the income tax rates for 2025/26?",
   "What is the tax-free relief for 2025/26?",
-  "What is the VAT rate in Sri Lanka?",
+  "What is the standard VAT rate in Sri Lanka?",
   "How do I register for a TIN on RAMIS?",
   "When are quarterly income tax instalments due?",
   "Are bank fixed deposit interests taxed?",
