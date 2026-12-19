@@ -64,6 +64,7 @@ locals {
 
   api_env = merge(
     local.common_env,
+    var.ask_trusted_proxies != "" ? { ASK_TRUSTED_PROXIES = var.ask_trusted_proxies } : {},
     {
       API_AUTH_USERNAME                = var.api_auth_username
       API_AUTH_PASSWORD_HASH           = var.api_auth_password_hash
@@ -83,7 +84,9 @@ locals {
     POSTGRES_USER     = var.postgres_user
     POSTGRES_PASSWORD = random_password.postgres.result
     PGPORT            = "5432"
-    PGDATA            = "/var/lib/postgresql/data"
+    # Subfolder of the volume: the mount root is not empty (lost+found), and
+    # initdb refuses a non-empty data directory.
+    PGDATA = "/var/lib/postgresql/data/pgdata"
   }
 }
 
@@ -154,6 +157,9 @@ resource "railway_variable_collection" "api" {
   environment_id = local.environment_id
   service_id     = railway_service.api.id
 
+  # Configure the database before the services that connect to it.
+  depends_on = [railway_variable_collection.postgres]
+
   variables = [
     for name, value in local.api_env : {
       name  = name
@@ -185,6 +191,9 @@ resource "railway_variable_collection" "worker_pipeline" {
   environment_id = local.environment_id
   service_id     = railway_service.worker_pipeline.id
 
+  # Configure the database before the services that connect to it.
+  depends_on = [railway_variable_collection.postgres]
+
   variables = [
     for name, value in local.common_env : {
       name  = name
@@ -213,6 +222,9 @@ resource "railway_service" "worker_maintenance" {
 resource "railway_variable_collection" "worker_maintenance" {
   environment_id = local.environment_id
   service_id     = railway_service.worker_maintenance.id
+
+  # Configure the database before the services that connect to it.
+  depends_on = [railway_variable_collection.postgres]
 
   variables = [
     for name, value in local.common_env : {

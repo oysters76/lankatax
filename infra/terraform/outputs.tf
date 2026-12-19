@@ -19,6 +19,6 @@ output "vercel_project_id" {
 }
 
 output "vercel_frontend_url" {
-  description = "Default Vercel production URL."
+  description = "Expected default Vercel production URL. Vercel adds a suffix when the project name is already taken; check the Vercel dashboard."
   value       = "https://${vercel_project.frontend.name}.vercel.app"
 }

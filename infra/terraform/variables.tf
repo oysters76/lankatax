@@ -41,6 +41,11 @@ variable "railway_api_subdomain" {
   description = "Unique Railway subdomain for the API public domain."
   type        = string
   default     = "lankatax-api"
+
+  validation {
+    condition     = can(regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?$", var.railway_api_subdomain))
+    error_message = "railway_api_subdomain must use lowercase letters, digits and hyphens, and not start or end with a hyphen."
+  }
 }
 
 variable "postgres_db_name" {
@@ -122,6 +127,11 @@ variable "hatchet_worker_slots" {
   description = "Concurrent workflow slots for the pipeline worker."
   type        = number
   default     = 2
+
+  validation {
+    condition     = var.hatchet_worker_slots >= 1 && var.hatchet_worker_slots <= 100 && floor(var.hatchet_worker_slots) == var.hatchet_worker_slots
+    error_message = "hatchet_worker_slots must be a whole number from 1 to 100."
+  }
 }
 
 variable "hatchet_dashboard_url" {
@@ -152,6 +162,17 @@ variable "ask_llm_provider" {
   description = "LLM provider used by /api/v1/ask."
   type        = string
   default     = "openai"
+
+  validation {
+    condition     = contains(["openai", "gemini", "groq", "deepseek"], var.ask_llm_provider)
+    error_message = "ask_llm_provider must be one of: openai, gemini, groq, deepseek."
+  }
+}
+
+variable "ask_trusted_proxies" {
+  description = "Optional comma-separated proxy IPs/CIDRs whose X-Forwarded-For the API trusts for per-client rate limits. Empty leaves ASK_TRUSTED_PROXIES unset."
+  type        = string
+  default     = ""
 }
 
 # --- Vercel ----------------------------------------------------------------
