@@ -20,6 +20,9 @@ RATE_LIMIT_HINT = (
     "without throttling."
 )
 
+# Matches lankatax_ai.backend.api.client_ip.PROXY_SECRET_HEADER.
+PROXY_SECRET_HEADER = "X-LankaTax-Proxy-Secret"
+
 _RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
 _MAX_BACKOFF_SECONDS = 8.0
 _MAX_RETRY_AFTER_SECONDS = 10.0
@@ -36,6 +39,7 @@ class EvalClient:
         max_retries: int = 3,
         backoff_base: float = 1.0,
         transport: httpx.AsyncBaseTransport | None = None,
+        proxy_secret: str | None = None,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.max_retries = max(0, max_retries)
@@ -44,6 +48,7 @@ class EvalClient:
             base_url=self.base_url,
             timeout=timeout,
             transport=transport,
+            headers={PROXY_SECRET_HEADER: proxy_secret} if proxy_secret else None,
         )
         self.aborted = False
 

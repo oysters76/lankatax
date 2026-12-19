@@ -1,7 +1,5 @@
 import type { NextConfig } from "next";
 
-const API_URL = process.env.LANKATAX_API_URL ?? "http://127.0.0.1:8000";
-
 const nextConfig: NextConfig = {
   turbopack: {
     rules: {
@@ -11,14 +9,7 @@ const nextConfig: NextConfig = {
       },
     },
   },
-  async rewrites() {
-    return [
-      {
-        source: "/api/v1/:path*",
-        destination: `${API_URL}/api/v1/:path*`,
-      },
-    ];
-  },
+  // /api/v1/* is forwarded by src/app/api/v1/[...path]/route.ts.
 };
 
 export default nextConfig;

@@ -169,12 +169,6 @@ variable "ask_llm_provider" {
   }
 }
 
-variable "ask_trusted_proxies" {
-  description = "Optional comma-separated proxy IPs/CIDRs whose X-Forwarded-For the API trusts for per-client rate limits. Empty leaves ASK_TRUSTED_PROXIES unset."
-  type        = string
-  default     = ""
-}
-
 # --- Vercel ----------------------------------------------------------------
 
 variable "vercel_api_token" {

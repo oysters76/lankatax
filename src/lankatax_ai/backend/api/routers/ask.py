@@ -10,8 +10,14 @@ from uuid import UUID
 
 from fastapi import APIRouter, Request
 
-from lankatax_ai.backend.api.client_ip import resolve_client_ip
+from lankatax_ai.backend.api.client_ip import (
+    CLIENT_IP_HEADER,
+    PROXY_SECRET_HEADER,
+    is_verified_proxy,
+    resolve_client_ip,
+)
 from lankatax_ai.backend.api.deps import ApiDepsDep
+from lankatax_ai.backend.api.errors import ApiError
 from lankatax_ai.backend.api.schemas import (
     AskRequestSchema,
     AskResponse,
@@ -114,10 +120,22 @@ async def ask(
     payload: AskRequestSchema,
     deps: ApiDepsDep,
 ) -> AskResponse:
+    secret = settings.ask_proxy_secret
+    from_proxy = is_verified_proxy(
+        request.headers.get(PROXY_SECRET_HEADER),
+        secret.get_secret_value() if secret is not None else None,
+    )
+    if settings.ask_require_proxy_secret and not from_proxy:
+        raise ApiError(
+            status_code=403,
+            code="forbidden",
+            detail="Ask through the LankaTax web app",
+        )
     client_key = resolve_client_ip(
         request.client.host if request.client is not None else None,
         request.headers.get("x-forwarded-for"),
         settings.ask_trusted_proxies.split(","),
+        proxy_client_ip=request.headers.get(CLIENT_IP_HEADER) if from_proxy else None,
     )
     options = (
         AskOptions(temperature=payload.temperature)

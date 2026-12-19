@@ -225,3 +225,34 @@ async def test_health_rejects_a_failing_endpoint() -> None:
             await client.health()
     finally:
         await client.aclose()
+
+
+async def test_proxy_secret_is_sent_on_every_request() -> None:
+    seen: list[str | None] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.headers.get("x-lankatax-proxy-secret"))
+        if request.url.path == "/health":
+            return httpx.Response(200, json={"status": "ok"})
+        return httpx.Response(200, json=_body())
+
+    async with EvalClient(
+        "http://api", transport=httpx.MockTransport(handler), proxy_secret="s3cret"
+    ) as client:
+        await client.health()
+        await client.ask("VAT rate?")
+
+    assert seen == ["s3cret", "s3cret"]
+
+
+async def test_no_proxy_secret_header_by_default() -> None:
+    seen: list[str | None] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.headers.get("x-lankatax-proxy-secret"))
+        return httpx.Response(200, json=_body())
+
+    async with EvalClient("http://api", transport=httpx.MockTransport(handler)) as client:
+        await client.ask("VAT rate?")
+
+    assert seen == [None]
