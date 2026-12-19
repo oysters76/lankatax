@@ -24,6 +24,8 @@ terraform apply   # creates it after you type "yes"
 
 Alternatively export credentials and set the other secrets through `TF_VAR_*` variables.
 
+CI (`.github/workflows/terraform.yml`) runs `fmt -check`, `init -backend=false` and `validate` on changes under `infra/terraform`. It has no credentials or state: `plan` and `apply` still run locally.
+
 The API `predeploy_command` runs `alembic upgrade head` (which also creates the `vector` and `pg_trgm` extensions) before the new API release starts. Migrations run on the API service only, not the workers.
 
 ## What to expect
