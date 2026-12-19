@@ -104,7 +104,7 @@ resource "railway_service" "postgres" {
   name                = "postgres"
   project_id          = railway_project.lankatax.id
   source_image        = "pgvector/pgvector:pg16"
-  restart_policy_type = "ALWAYS"
+  restart_policy_type = "ON_FAILURE"
 
   regions = [
     {
@@ -144,7 +144,7 @@ resource "railway_service" "api" {
   start_command       = "uvicorn lankatax_ai.backend.api.asgi:app --host 0.0.0.0 --port 8000 --workers 1"
   healthcheck_path    = "/health"
   healthcheck_timeout = 120
-  restart_policy_type = "ALWAYS"
+  restart_policy_type = "ON_FAILURE"
 
   regions = [
     {
@@ -185,7 +185,7 @@ resource "railway_service" "worker_pipeline" {
   source_repo_branch  = var.railway_source_branch
   dockerfile_path     = "Dockerfile"
   start_command       = "python -m lankatax_ai.backend.jobs.worker_pipeline"
-  restart_policy_type = "ALWAYS"
+  restart_policy_type = "ON_FAILURE"
 
   regions = [
     {
@@ -217,7 +217,7 @@ resource "railway_service" "worker_maintenance" {
   source_repo_branch  = var.railway_source_branch
   dockerfile_path     = "Dockerfile"
   start_command       = "python -m lankatax_ai.backend.jobs.worker_maintenance"
-  restart_policy_type = "ALWAYS"
+  restart_policy_type = "ON_FAILURE"
 
   regions = [
     {
