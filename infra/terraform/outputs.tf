@@ -8,11 +8,6 @@ output "api_url" {
   value       = "https://${railway_service_domain.api.domain}"
 }
 
-output "railway_postgres_service_id" {
-  description = "Railway Postgres service id."
-  value       = railway_service.postgres.id
-}
-
 output "ask_proxy_secret" {
   description = "API ASK_PROXY_SECRET. Set it as EVAL_PROXY_SECRET to run the eval against production: terraform output -raw ask_proxy_secret"
   value       = random_password.ask_proxy_secret.result

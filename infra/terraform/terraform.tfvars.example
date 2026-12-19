@@ -4,6 +4,13 @@ railway_workspace_id     = null
 railway_api_subdomain    = "lankatax-api"
 railway_source_repo      = "oysters76/lankatax"
 
+# Supabase Postgres: Connect > Session pooler (not Direct, not Transaction pooler)
+postgres_host            = "aws-0-ap-southeast-1.pooler.supabase.com"
+postgres_port            = 5432
+postgres_user            = "postgres.<project-ref>"
+postgres_db_name         = "postgres"
+postgres_password        = "" # letters and digits only
+
 openai_api_key           = "sk-..."
 google_api_key           = "..."
 groq_api_key             = "..."

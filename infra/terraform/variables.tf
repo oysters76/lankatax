@@ -48,16 +48,47 @@ variable "railway_api_subdomain" {
   }
 }
 
-variable "postgres_db_name" {
-  description = "Postgres database name."
+# --- Database (Supabase) ---------------------------------------------------
+# Use the Session pooler (Connect > Session pooler): Railway has no IPv6 route
+# to the direct host, and the transaction pooler (6543) breaks asyncpg's
+# prepared statements.
+
+variable "postgres_host" {
+  description = "Supabase session pooler host, e.g. aws-0-ap-southeast-1.pooler.supabase.com."
   type        = string
-  default     = "lankatax"
+}
+
+variable "postgres_port" {
+  description = "Supabase session pooler port."
+  type        = number
+  default     = 5432
+
+  validation {
+    condition     = var.postgres_port != 6543
+    error_message = "6543 is the transaction pooler, which breaks asyncpg's prepared statements; use the session pooler on 5432."
+  }
 }
 
 variable "postgres_user" {
-  description = "Postgres role used by the API and workers."
+  description = "Supabase pooler user, postgres.<project-ref>."
   type        = string
-  default     = "lankatax_user"
+}
+
+variable "postgres_password" {
+  description = "Supabase database password. Letters and digits only: the app puts it in a connection URL unencoded."
+  type        = string
+  sensitive   = true
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9]+$", var.postgres_password))
+    error_message = "postgres_password must be non-empty and use only letters and digits; reset it in Supabase > Database settings."
+  }
+}
+
+variable "postgres_db_name" {
+  description = "Supabase database name."
+  type        = string
+  default     = "postgres"
 }
 
 # --- Application -----------------------------------------------------------

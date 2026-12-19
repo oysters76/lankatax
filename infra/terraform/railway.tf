@@ -1,11 +1,3 @@
-resource "random_password" "postgres" {
-  length      = 32
-  special     = false
-  min_lower   = 1
-  min_upper   = 1
-  min_numeric = 1
-}
-
 resource "random_password" "api_auth_secret" {
   length  = 64
   special = false
@@ -30,10 +22,6 @@ resource "railway_project" "lankatax" {
 locals {
   environment_id = railway_project.lankatax.default_environment.id
 
-  # Railway resolves ${{service.VAR}} server-side. The service is named
-  # "postgres" below, so the namespace is fixed.
-  postgres_private_host = "$${{postgres.RAILWAY_PRIVATE_DOMAIN}}"
-
   optional_common_env = merge(
     var.deepseek_api_key != "" ? { DEEPSEEK_API_KEY = var.deepseek_api_key } : {},
     var.hatchet_dashboard_url != "" ? { HATCHET_DASHBOARD_URL = var.hatchet_dashboard_url } : {},
@@ -43,11 +31,12 @@ locals {
   common_env = merge(
     {
       # Database
+      # Supabase Postgres through the session pooler (IPv4)
       POSTGRES_DB_NAME  = var.postgres_db_name
       POSTGRES_USER     = var.postgres_user
-      POSTGRES_PASSWORD = random_password.postgres.result
-      POSTGRES_HOST     = local.postgres_private_host
-      POSTGRES_PORT     = "5432"
+      POSTGRES_PASSWORD = var.postgres_password
+      POSTGRES_HOST     = var.postgres_host
+      POSTGRES_PORT     = tostring(var.postgres_port)
 
       # LLM providers
       OPENAI_API_KEY = var.openai_api_key
@@ -90,48 +79,6 @@ locals {
     },
   )
 
-  postgres_env = {
-    POSTGRES_DB       = var.postgres_db_name
-    POSTGRES_USER     = var.postgres_user
-    POSTGRES_PASSWORD = random_password.postgres.result
-    PGPORT            = "5432"
-    # Subfolder of the volume: the mount root is not empty (lost+found), and
-    # initdb refuses a non-empty data directory.
-    PGDATA = "/var/lib/postgresql/data/pgdata"
-  }
-}
-
-# --- Database --------------------------------------------------------------
-
-resource "railway_service" "postgres" {
-  name                = "postgres"
-  project_id          = railway_project.lankatax.id
-  source_image        = "pgvector/pgvector:pg16"
-  restart_policy_type = "ON_FAILURE"
-
-  regions = [
-    {
-      region       = var.railway_region
-      num_replicas = 1
-    },
-  ]
-
-  volume = {
-    name       = "postgres-data"
-    mount_path = "/var/lib/postgresql/data"
-  }
-}
-
-resource "railway_variable_collection" "postgres" {
-  environment_id = local.environment_id
-  service_id     = railway_service.postgres.id
-
-  variables = [
-    for name, value in local.postgres_env : {
-      name  = name
-      value = value
-    }
-  ]
 }
 
 # --- API -------------------------------------------------------------------
@@ -170,8 +117,6 @@ resource "railway_variable_collection" "api" {
   environment_id = local.environment_id
   service_id     = railway_service.api.id
 
-  # Configure the database before the services that connect to it.
-  depends_on = [railway_variable_collection.postgres]
 
   variables = [
     for name, value in local.api_env : {
@@ -204,8 +149,6 @@ resource "railway_variable_collection" "worker_pipeline" {
   environment_id = local.environment_id
   service_id     = railway_service.worker_pipeline.id
 
-  # Configure the database before the services that connect to it.
-  depends_on = [railway_variable_collection.postgres]
 
   variables = [
     for name, value in local.common_env : {
@@ -236,8 +179,6 @@ resource "railway_variable_collection" "worker_maintenance" {
   environment_id = local.environment_id
   service_id     = railway_service.worker_maintenance.id
 
-  # Configure the database before the services that connect to it.
-  depends_on = [railway_variable_collection.postgres]
 
   variables = [
     for name, value in local.common_env : {
