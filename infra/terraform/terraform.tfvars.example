@@ -24,6 +24,9 @@ api_auth_username        = "admin"
 api_auth_password_hash   = "$argon2id$v=19$m=65536,t=3,p=4$..."
 ask_llm_provider         = "openai"
 
+# Vercel accounts belong to a team, even on Hobby. Set the team id (team_...,
+# Team Settings > General); null leaves team_id out of the state and later plans
+# fail with "Unexpected Identity Change".
 vercel_team              = null
 vercel_project_name      = "lankatax"
 vercel_git_repo          = "oysters76/lankatax"
