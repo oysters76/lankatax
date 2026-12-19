@@ -1,7 +1,7 @@
 import logging
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import AliasChoices, Field, SecretStr
+from pydantic import AliasChoices, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from lankatax_ai.backend.types import LlmProvider, PromptSource
@@ -120,10 +120,17 @@ class Settings(BaseSettings):
     ask_global_rate_limit_per_day: int = Field(1000, ge=1)
     ask_max_concurrency: int = Field(8, ge=1)
     ask_trusted_proxies: str = ""
+    # Shared with the web app's server. A request carrying it may name the
+    # browser's address in X-LankaTax-Client-IP for per-client rate limits.
+    ask_proxy_secret: SecretStr | None = None
+    # True = /api/v1/ask answers only requests carrying ask_proxy_secret.
+    ask_require_proxy_secret: bool = False
     ask_max_body_bytes: int = Field(16_384, ge=1024)
 
     # Golden-set evaluation (see docs/eval.md). Not used by the API at runtime.
     eval_base_url: str = "http://127.0.0.1:8000"
+    # ASK_PROXY_SECRET of the target API, when it requires one.
+    eval_proxy_secret: SecretStr | None = None
     eval_ragas_model: str = "gpt-4o-mini"
     eval_ragas_embedding_model: str = "text-embedding-3-small"
     eval_request_timeout_seconds: float = Field(180.0, gt=0)
@@ -144,6 +151,13 @@ class Settings(BaseSettings):
     eval_max_p95_latency_ms: int = Field(30_000, gt=0)
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    @model_validator(mode="after")
+    def _proxy_secret_present_when_required(self) -> Self:
+        secret = self.ask_proxy_secret
+        if self.ask_require_proxy_secret and (secret is None or not secret.get_secret_value()):
+            raise ValueError("ASK_REQUIRE_PROXY_SECRET=true needs ASK_PROXY_SECRET")
+        return self
 
     @property
     def connection_string(self) -> str:

@@ -311,3 +311,22 @@ def test_ask_timeout_default_leaves_room_for_one_retry(monkeypatch):
 
     # A grounded retry needs a second answer call plus the output guard.
     assert settings.ask_timeout_seconds >= 90
+
+
+def test_requiring_the_proxy_secret_needs_one(monkeypatch):
+    monkeypatch.setenv("ASK_REQUIRE_PROXY_SECRET", "true")
+    monkeypatch.delenv("ASK_PROXY_SECRET", raising=False)
+
+    with pytest.raises(ValidationError):
+        _load()
+
+
+def test_proxy_secret_settings_are_read(monkeypatch):
+    monkeypatch.setenv("ASK_REQUIRE_PROXY_SECRET", "true")
+    monkeypatch.setenv("ASK_PROXY_SECRET", "s3cret")
+
+    loaded = _load()
+
+    assert loaded.ask_require_proxy_secret is True
+    assert loaded.ask_proxy_secret is not None
+    assert loaded.ask_proxy_secret.get_secret_value() == "s3cret"

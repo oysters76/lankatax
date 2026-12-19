@@ -34,10 +34,13 @@ async def run_evaluation(
     max_drop: float = 0.05,
     ragas_model: str | None = None,
     ragas_embedding_model: str | None = None,
+    proxy_secret: str | None = None,
 ) -> RunResult:
     """Run every case through the API, grade it, and build the run result."""
     owns_client = client is None
-    active = client or EvalClient(base_url, timeout=timeout, max_retries=max_retries)
+    active = client or EvalClient(
+        base_url, timeout=timeout, max_retries=max_retries, proxy_secret=proxy_secret
+    )
     started_at = datetime.now(UTC)
     started = time.perf_counter()
 

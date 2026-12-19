@@ -157,6 +157,11 @@ def run(
                 max_drop=max_drop,
                 ragas_model=model,
                 ragas_embedding_model=embedding_model,
+                proxy_secret=(
+                    settings.eval_proxy_secret.get_secret_value()
+                    if settings.eval_proxy_secret is not None
+                    else None
+                ),
             )
         )
     except EvalError as error:
