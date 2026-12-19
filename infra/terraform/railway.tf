@@ -246,3 +246,13 @@ resource "railway_variable_collection" "worker_maintenance" {
     }
   ]
 }
+
+# Temporary public access to Postgres, for maintenance such as loading a dump:
+#   terraform apply -var postgres_tcp_proxy=true    # open
+#   terraform apply                                 # close again
+resource "railway_tcp_proxy" "postgres" {
+  count            = var.postgres_tcp_proxy ? 1 : 0
+  environment_id   = local.environment_id
+  service_id       = railway_service.postgres.id
+  application_port = 5432
+}

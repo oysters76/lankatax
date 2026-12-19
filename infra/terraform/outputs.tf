@@ -19,6 +19,11 @@ output "ask_proxy_secret" {
   sensitive   = true
 }
 
+output "postgres_public_address" {
+  description = "host:port of the Postgres TCP proxy while postgres_tcp_proxy is true."
+  value       = var.postgres_tcp_proxy ? "${railway_tcp_proxy.postgres[0].domain}:${railway_tcp_proxy.postgres[0].proxy_port}" : null
+}
+
 output "vercel_project_id" {
   description = "Vercel project id."
   value       = vercel_project.frontend.id
