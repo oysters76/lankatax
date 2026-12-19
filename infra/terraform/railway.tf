@@ -72,6 +72,9 @@ locals {
   api_env = merge(
     local.common_env,
     {
+      # Railway health-checks $PORT (8080 when unset), over IPv6: pin it to
+      # uvicorn's port, which listens on IPv4 and IPv6 (see start_command).
+      PORT                             = "8000"
       API_AUTH_USERNAME                = var.api_auth_username
       API_AUTH_PASSWORD_HASH           = var.api_auth_password_hash
       API_AUTH_SECRET                  = random_password.api_auth_secret.result
@@ -134,14 +137,16 @@ resource "railway_variable_collection" "postgres" {
 # --- API -------------------------------------------------------------------
 
 resource "railway_service" "api" {
-  name                = "api"
-  project_id          = railway_project.lankatax.id
-  source_repo         = var.railway_source_repo
-  source_repo_branch  = var.railway_source_branch
-  dockerfile_path     = "Dockerfile"
-  predeploy_command   = "alembic upgrade head"
-  predeploy_timeout   = 600
-  start_command       = "uvicorn lankatax_ai.backend.api.asgi:app --host 0.0.0.0 --port 8000 --workers 1"
+  name               = "api"
+  project_id         = railway_project.lankatax.id
+  source_repo        = var.railway_source_repo
+  source_repo_branch = var.railway_source_branch
+  dockerfile_path    = "Dockerfile"
+  predeploy_command  = "alembic upgrade head"
+  predeploy_timeout  = 600
+  # An empty host binds IPv4 and IPv6 ("::" alone is IPv6-only); sh -c keeps
+  # the empty argument intact however Railway splits the command.
+  start_command       = "sh -c 'exec uvicorn lankatax_ai.backend.api.asgi:app --host \"\" --port 8000 --workers 1'"
   healthcheck_path    = "/health"
   healthcheck_timeout = 120
   restart_policy_type = "ON_FAILURE"
