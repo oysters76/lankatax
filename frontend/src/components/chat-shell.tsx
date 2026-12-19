@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { Menu, PanelLeftOpen } from "lucide-react";
+import { FALLBACK_FOLLOW_UPS } from "@/lib/suggested-questions";
 import { cn } from "@/lib/utils";
 import {
   Sheet,
@@ -16,6 +17,7 @@ import { CommandPill } from "./command-pill";
 import { ConversationList } from "./conversation-sidebar";
 import { EmberStatus } from "./ember-status";
 import { GithubPill } from "./github-pill";
+import { StarterChips } from "./starter-chips";
 
 const SIDEBAR_KEY = "lankatax:sidebar-collapsed";
 const sidebarListeners = new Set<() => void>();
@@ -43,12 +45,6 @@ function writeSidebarCollapsed(collapsed: boolean): void {
   }
   sidebarListeners.forEach((callback) => callback());
 }
-
-const FOLLOWUPS = [
-  "What bank documents should I keep?",
-  "What is the late filing penalty?",
-  "How do I register for a TIN on RAMIS?",
-] as const;
 
 export function ChatShell({
   conversations,
@@ -78,11 +74,11 @@ export function ChatShell({
     onNew: onNewConversation,
   };
 
-  let followUps: readonly string[] = FOLLOWUPS;
+  let followUps: readonly string[] = FALLBACK_FOLLOW_UPS;
   for (let i = turns.length - 1; i >= 0; i -= 1) {
     const turn = turns[i];
     if (turn.role !== "assistant") continue;
-    followUps = turn.followUpQuestions?.length ? turn.followUpQuestions : FOLLOWUPS;
+    followUps = turn.followUpQuestions?.length ? turn.followUpQuestions : FALLBACK_FOLLOW_UPS;
     break;
   }
 
@@ -170,6 +166,10 @@ export function ChatShell({
               </div>
             )}
           </div>
+
+          {turns.length === 0 && !pending && (
+            <StarterChips onSelect={onAsk} />
+          )}
 
           {turns.length > 0 && !pending && (
             <div
