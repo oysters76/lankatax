@@ -54,6 +54,12 @@ variable "postgres_db_name" {
   default     = "lankatax"
 }
 
+variable "postgres_tcp_proxy" {
+  description = "Open a public TCP proxy to Postgres. Keep false; enable only for maintenance."
+  type        = bool
+  default     = false
+}
+
 variable "postgres_user" {
   description = "Postgres role used by the API and workers."
   type        = string

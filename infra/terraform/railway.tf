@@ -104,9 +104,14 @@ locals {
 # --- Database --------------------------------------------------------------
 
 resource "railway_service" "postgres" {
-  name                = "postgres"
-  project_id          = railway_project.lankatax.id
-  source_image        = "pgvector/pgvector:pg16"
+  name         = "postgres"
+  project_id   = railway_project.lankatax.id
+  source_image = "pgvector/pgvector:pg16"
+  # The volume is 500 MB. wal_level=minimal (no replicas) skips WAL for bulk
+  # loads that truncate and refill a table in one transaction, and the WAL size
+  # caps keep log files small. docker-entrypoint.sh still initialises an empty
+  # volume whether Railway keeps or replaces the image entrypoint.
+  start_command       = "docker-entrypoint.sh postgres -c wal_level=minimal -c max_wal_senders=0 -c max_wal_size=64MB -c min_wal_size=32MB"
   restart_policy_type = "ON_FAILURE"
 
   regions = [
@@ -245,4 +250,14 @@ resource "railway_variable_collection" "worker_maintenance" {
       value = value
     }
   ]
+}
+
+# Temporary public access to Postgres, for maintenance such as loading a dump:
+#   terraform apply -var postgres_tcp_proxy=true    # open
+#   terraform apply                                 # close again
+resource "railway_tcp_proxy" "postgres" {
+  count            = var.postgres_tcp_proxy ? 1 : 0
+  environment_id   = local.environment_id
+  service_id       = railway_service.postgres.id
+  application_port = 5432
 }
