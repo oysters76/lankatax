@@ -1,0 +1,33 @@
+railway_token            = "your_railway_account_token"
+vercel_api_token         = "your_vercel_api_token"
+railway_workspace_id     = null
+railway_api_subdomain    = "lankatax-api"
+railway_source_repo      = "oysters76/lankatax"
+
+openai_api_key           = "sk-..."
+google_api_key           = "..."
+groq_api_key             = "..."
+deepseek_api_key         = ""
+
+langsmith_api_key        = "lsv2_..."
+langsmith_project        = "lankatax-prod"
+langsmith_tracing        = true
+
+hatchet_client_token     = "..."
+hatchet_worker_name      = "lankatax"
+hatchet_worker_slots     = 2
+hatchet_dashboard_url    = ""
+hatchet_dashboard_tenant = ""
+
+api_auth_username        = "admin"
+# uv run python -c "from pwdlib import PasswordHash; print(PasswordHash.recommended().hash('your-password'))"
+api_auth_password_hash   = "$argon2id$v=19$m=65536,t=3,p=4$..."
+ask_llm_provider         = "openai"
+# Proxy IPs/CIDRs to trust for per-client ask rate limits (see README).
+# ask_trusted_proxies    = ""
+
+vercel_team              = null
+vercel_project_name      = "lankatax"
+vercel_git_repo          = "oysters76/lankatax"
+vercel_production_branch = "main"
+vercel_custom_domain     = ""
