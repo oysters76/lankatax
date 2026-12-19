@@ -1,15 +1,7 @@
 "use client";
 
+import { STARTERS } from "@/lib/suggested-questions";
 import { cn } from "@/lib/utils";
-
-export const STARTERS = [
-  "What is the tax-free relief for 2025/26?",
-  "How are USD freelance earnings taxed?",
-  "How do I register for a TIN on RAMIS?",
-  "When are quarterly tax installments due?",
-  "What is the penalty for late IRD filing?",
-  "Are bank fixed deposit interests taxed?",
-] as const;
 
 export function StarterChips({
   onSelect,
