@@ -181,7 +181,7 @@ export function ChatShell({
                 <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-ink-primary text-balance">
                   Ask about Sri Lankan tax
                 </h2>
-                <p className="text-sm text-ink-secondary text-pretty">
+                <p className="text-sm text-ink-secondary text-balance">
                   Answers come from public IRD documents, with a source for every fact.
                 </p>
               </div>
