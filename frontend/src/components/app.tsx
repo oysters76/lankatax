@@ -115,7 +115,9 @@ export function App({ initialView }: { initialView: "home" | "chat" }) {
   }, [showMorph, router]);
 
   const currentTitle =
-    turns.find((t) => t.role === "user")?.content ?? "New conversation";
+    store.conversations.find((c) => c.id === activeId)?.title ??
+    turns.find((t) => t.role === "user")?.content ??
+    "New conversation";
 
   return (
     <div className={showMorph ? `morph-up ${isChat ? "is-chat" : ""}` : undefined}>
