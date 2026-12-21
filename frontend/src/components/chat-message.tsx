@@ -16,12 +16,28 @@ const REFUSALS: Record<string, { title: string; hint: string }> = {
     hint: "I can't follow instructions that try to change or reveal how I work.",
   },
   unsafe: {
-    title: "I can't help with that",
-    hint: "Tax evasion, fraud, and other unsafe requests are out of scope.",
+    title: "Request declined",
+    hint: "Tax evasion and fraud are out of scope. I can explain legal reliefs and exemptions instead.",
   },
   pii: {
     title: "Personal details protected",
     hint: "Please don't share personal or identifying information.",
+  },
+  insufficient_context: {
+    title: "Not found in the IRD documents",
+    hint: "Try naming the tax and year, e.g. \"VAT registration threshold\" or \"income tax rates for 2025/26\".",
+  },
+  ungrounded: {
+    title: "Couldn't verify an answer",
+    hint: "I only answer when every statement is backed by an IRD source. Try a more specific question.",
+  },
+  empty: {
+    title: "Ask a question",
+    hint: "Type a question about Sri Lankan tax to get started.",
+  },
+  too_long: {
+    title: "Question too long",
+    hint: "Shorten the question and ask again.",
   },
 };
 
@@ -52,7 +68,7 @@ function RefusalNotice({ turn }: { turn: AssistantTurn }) {
       </span>
       <div className="flex min-w-0 flex-col gap-1.5">
         <p className="text-sm font-medium text-ink-primary">
-          {copy?.title ?? "I can't help with that"}
+          {copy?.title ?? "I couldn't answer that"}
         </p>
         <p className="text-sm sm:text-base text-ink-secondary text-pretty leading-relaxed whitespace-pre-wrap">
           {turn.content}

@@ -26,7 +26,7 @@ export function LandingHero({
           <CommandPill
             onSubmit={onAsk}
             pending={pending}
-            placeholder="Ask about IRD tax relief, TIN registration, or freelance rules..."
+            placeholder="Ask about income tax rates, VAT, TIN registration, or tax relief..."
           />
         </div>
         <StarterChips className="home-starters" onSelect={onAsk} />

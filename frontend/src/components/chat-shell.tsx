@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { Menu, PanelLeftOpen } from "lucide-react";
 import { FALLBACK_FOLLOW_UPS } from "@/lib/suggested-questions";
 import { cn } from "@/lib/utils";
@@ -73,6 +73,14 @@ export function ChatShell({
     onSelect: onSelectConversation,
     onNew: onNewConversation,
   };
+
+  // Keep the newest message in view when a question is sent and when it is answered.
+  const threadEndRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (turns.length === 0 && !pending) return;
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    threadEndRef.current?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "end" });
+  }, [turns.length, pending, error]);
 
   let followUps: readonly string[] = FALLBACK_FOLLOW_UPS;
   for (let i = turns.length - 1; i >= 0; i -= 1) {
@@ -168,7 +176,17 @@ export function ChatShell({
           </div>
 
           {turns.length === 0 && !pending && (
-            <StarterChips onSelect={onAsk} />
+            <div className="flex-1 flex flex-col items-center justify-center text-center gap-5 py-10">
+              <div className="flex flex-col items-center gap-2 max-w-md">
+                <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-ink-primary text-balance">
+                  Ask about Sri Lankan tax
+                </h2>
+                <p className="text-sm text-ink-secondary text-balance">
+                  Answers come from public IRD documents, with a source for every fact.
+                </p>
+              </div>
+              <StarterChips onSelect={onAsk} />
+            </div>
           )}
 
           {turns.length > 0 && !pending && (
@@ -189,6 +207,7 @@ export function ChatShell({
               ))}
             </div>
           )}
+          <div ref={threadEndRef} aria-hidden="true" />
         </main>
 
         {/* Composer */}
