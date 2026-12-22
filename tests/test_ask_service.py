@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 from collections.abc import Mapping
 from typing import Any
 from uuid import uuid4
@@ -8,6 +9,7 @@ from uuid import uuid4
 import pytest
 
 from lankatax_ai.backend.chat import AnswerDraft
+from lankatax_ai.backend.chat.progress import ProgressEvent, report
 from lankatax_ai.backend.config import settings
 from lankatax_ai.backend.guardrails import GuardrailReason, RateLimiter
 from lankatax_ai.backend.memory import InMemoryConversationStore, Turn
@@ -303,3 +305,66 @@ async def test_answer_markers_are_renumbered_to_match_the_citation_list():
         str(first.chunk_id),
         str(third.chunk_id),
     ]
+
+
+class _ReportingGraph:
+    """Emits one progress event, like a real node would, then answers."""
+
+    def __init__(self, state: Mapping[str, Any]) -> None:
+        self._state = state
+        self.calls: list[dict[str, Any]] = []
+
+    async def ainvoke(self, state: Mapping[str, Any]) -> Mapping[str, Any]:
+        self.calls.append(dict(state))
+        report("retrieve", "active", "Searching IRD documents")
+        return {**state, **self._state}
+
+
+async def test_progress_events_reach_the_sink_with_the_corpus_size():
+    graph = _ReportingGraph(_answer_state())
+
+    async def corpus_size() -> int:
+        return 214
+
+    deps = dataclasses.replace(_deps(graph), corpus_size=corpus_size)
+    events: list[ProgressEvent] = []
+
+    outcome = await ask(
+        AskRequest(question="How is PAYE withheld?"), deps=deps, progress=events.append
+    )
+
+    assert outcome.refused is False
+    assert [event.label for event in events] == ["Searching IRD documents"]
+    assert graph.calls[0]["corpus_size"] == 214
+
+
+async def test_a_failing_corpus_size_lookup_does_not_fail_the_ask():
+    graph = _ReportingGraph(_answer_state())
+
+    async def corpus_size() -> int:
+        raise RuntimeError("database down")
+
+    deps = dataclasses.replace(_deps(graph), corpus_size=corpus_size)
+
+    outcome = await ask(
+        AskRequest(question="How is PAYE withheld?"), deps=deps, progress=lambda e: None
+    )
+
+    assert outcome.answer == "Employers withhold it monthly [1]."
+    assert "corpus_size" not in graph.calls[0]
+
+
+async def test_without_a_sink_nothing_is_reported_and_size_is_not_looked_up():
+    graph = _ReportingGraph(_answer_state())
+    looked_up = False
+
+    async def corpus_size() -> int:
+        nonlocal looked_up
+        looked_up = True
+        return 1
+
+    deps = dataclasses.replace(_deps(graph), corpus_size=corpus_size)
+
+    await ask(AskRequest(question="How is PAYE withheld?"), deps=deps)
+
+    assert looked_up is False

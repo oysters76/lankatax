@@ -5,6 +5,18 @@ import { useEffect, useState } from "react";
 const GLYPHS = "ABCDEF0123456789§#/%";
 const BRAND_COLORS = ["#FF5451", "#F7BE1D", "#FFB3AD", "#34D399", "#FFDF9A"];
 
+const ESCAPES: Record<string, string> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;",
+};
+
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (ch) => ESCAPES[ch]);
+}
+
 function scrambleFrame(target: string, resolved: number): string {
   let out = "";
   for (let i = 0; i < target.length; i++) {
@@ -14,7 +26,7 @@ function scrambleFrame(target: string, resolved: number): string {
       continue;
     }
     if (i < resolved) {
-      out += `<span style="color:#F2ECEC">${ch}</span>`;
+      out += `<span style="color:#F2ECEC">${escapeHtml(ch)}</span>`;
       continue;
     }
     const glyph = GLYPHS[Math.floor(Math.random() * GLYPHS.length)];
@@ -25,12 +37,13 @@ function scrambleFrame(target: string, resolved: number): string {
 }
 
 /**
- * Cycles through `phrases`, scrambling each into place ("ember leading edge"
- * effect). Returns an HTML string safe for `dangerouslySetInnerHTML`; the only
- * interpolated values are the caller-provided phrases and fixed glyphs.
+ * Scrambles each of `phrases` into place ("ember leading edge" effect), cycling
+ * when there is more than one. Returns an HTML string safe for
+ * `dangerouslySetInnerHTML`: phrase text is escaped, glyphs and colours are fixed.
+ * Pass a stable (memoised) array: a new array restarts the animation.
  */
 export function useScramble(phrases: readonly string[]): string {
-  const [html, setHtml] = useState(() => phrases[0] ?? "");
+  const [html, setHtml] = useState(() => escapeHtml(phrases[0] ?? ""));
 
   useEffect(() => {
     if (phrases.length === 0) return;
@@ -52,15 +65,14 @@ export function useScramble(phrases: readonly string[]): string {
         setHtml(scrambleFrame(target, resolved));
         if (frame >= total) {
           window.clearInterval(id);
-          setHtml(target);
+          setHtml(escapeHtml(target));
         }
       }, 32);
       timers.push(id);
     };
 
     run();
-    const cycle = window.setInterval(run, 2400);
-    timers.push(cycle);
+    if (phrases.length > 1) timers.push(window.setInterval(run, 2400));
 
     return () => {
       cancelled = true;

@@ -10,8 +10,10 @@ import asyncio
 import json
 import logging
 import re
+from contextlib import nullcontext
 from datetime import date
 
+from lankatax_ai.backend.chat.progress import ProgressSink, reporting
 from lankatax_ai.backend.config import settings
 from lankatax_ai.backend.memory.types import Turn
 from lankatax_ai.backend.rag.evidence import Evidence
@@ -44,8 +46,17 @@ _MAX_FOLLOW_UP_CHARS = 120
 _MAX_TITLE_CHARS = 80
 
 
-async def ask(request: AskRequest, *, deps: AskDeps) -> AskOutcome:
-    """Answer one question, persisting the exchange on success."""
+async def ask(
+    request: AskRequest,
+    *,
+    deps: AskDeps,
+    progress: ProgressSink | None = None,
+) -> AskOutcome:
+    """Answer one question, persisting the exchange on success.
+
+    ``progress`` receives a live event as each stage of the graph starts and
+    finishes; it does not change the outcome.
+    """
     question = request.question.strip()
     if not question:
         raise ValidationError("Question must not be empty")
@@ -72,6 +83,10 @@ async def ask(request: AskRequest, *, deps: AskDeps) -> AskOutcome:
         "usage": {},
         "timings": {},
     }
+    if progress is not None:
+        corpus_size = await _corpus_size(deps)
+        if corpus_size:
+            initial["corpus_size"] = corpus_size
 
     if deps.slots is not None and deps.slots.locked():
         raise RateLimitError(
@@ -81,11 +96,12 @@ async def ask(request: AskRequest, *, deps: AskDeps) -> AskOutcome:
 
     try:
         async with asyncio.timeout(settings.ask_timeout_seconds):
-            if deps.slots is None:
-                state = dict(await graph.ainvoke(initial))
-            else:
-                async with deps.slots:
+            with reporting(progress) if progress is not None else nullcontext():
+                if deps.slots is None:
                     state = dict(await graph.ainvoke(initial))
+                else:
+                    async with deps.slots:
+                        state = dict(await graph.ainvoke(initial))
     except TimeoutError as error:
         raise GatewayTimeoutError("The answer took too long to generate") from error
     except ServiceError:
@@ -175,6 +191,17 @@ async def ask(request: AskRequest, *, deps: AskDeps) -> AskOutcome:
 
     record_ask(outcome)
     return outcome
+
+
+async def _corpus_size(deps: AskDeps) -> int | None:
+    """The searchable document count, or None; never fails the ask."""
+    if deps.corpus_size is None:
+        return None
+    try:
+        return await deps.corpus_size()
+    except Exception:
+        logger.warning("Corpus size lookup failed; progress omits it", exc_info=True)
+        return None
 
 
 def _follow_up_questions(draft: object, *, refused: bool) -> tuple[str, ...]:

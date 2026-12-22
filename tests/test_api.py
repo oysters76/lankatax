@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
@@ -27,6 +28,7 @@ from lankatax_ai.backend.api.deps import ApiDeps
 from lankatax_ai.backend.api.security import AuthConfig
 from lankatax_ai.backend.cache.types import CacheStats
 from lankatax_ai.backend.chat import AnswerDraft
+from lankatax_ai.backend.chat.progress import report
 from lankatax_ai.backend.config import Settings, settings
 from lankatax_ai.backend.documents import ScrapeStatusRecord
 from lankatax_ai.backend.guardrails import (
@@ -1072,3 +1074,119 @@ def test_scrape_and_ingest_status_endpoints(client: TestClient) -> None:
     assert ingest.json()["total_documents"] == 3
     assert urls.status_code == 200
     assert urls.json()["items"] == []
+
+
+ASK_STREAM_URL = "/api/v1/ask/stream"
+
+
+class _ReportingAnswerGraph(_FakeAnswerGraph):
+    """Reports two stages, as the real nodes do, then answers."""
+
+    async def ainvoke(self, state: Any) -> Any:
+        report("retrieve", "active", "Searching IRD documents")
+        report("retrieve", "done", "Found 1 passage in 1 document", passages=1, documents=1)
+        return await super().ainvoke(state)
+
+
+class _StallingGraph:
+    """Reports a stage, then outlives the ask timeout."""
+
+    async def ainvoke(self, state: Any) -> Any:
+        report("retrieve", "active", "Searching IRD documents")
+        await asyncio.sleep(0.2)
+        return dict(state)
+
+
+def _sse_events(text: str) -> list[tuple[str, dict[str, Any]]]:
+    events: list[tuple[str, dict[str, Any]]] = []
+    for frame in text.strip().split("\n\n"):
+        lines = dict(line.split(": ", 1) for line in frame.splitlines())
+        events.append((lines["event"], json.loads(lines["data"])))
+    return events
+
+
+def test_ask_stream_sends_stages_then_the_same_answer_as_ask() -> None:
+    harness = _harness(ask_graph=_ReportingAnswerGraph())
+    client = TestClient(create_app(api_deps=harness.deps, auth_config=AUTH))
+
+    streamed = client.post(ASK_STREAM_URL, json={"question": "How is PAYE withheld?"})
+    plain = client.post(ASK_URL, json={"question": "How is PAYE withheld?"})
+
+    assert streamed.status_code == 200
+    assert streamed.headers["content-type"].startswith("text/event-stream")
+    assert streamed.headers["cache-control"] == "no-cache, no-transform"
+    events = _sse_events(streamed.text)
+    assert [name for name, _ in events] == ["stage", "stage", "answer"]
+    assert events[0][1] == {
+        "stage": "retrieve",
+        "status": "active",
+        "label": "Searching IRD documents",
+        "detail": {},
+    }
+    assert events[1][1]["detail"] == {"passages": 1, "documents": 1}
+    answer = events[2][1]
+    expected = plain.json()
+    assert set(answer) == set(expected)
+    for key in ("answer", "refused", "reason", "citations", "follow_up_questions", "usage"):
+        assert answer[key] == expected[key]
+
+
+def test_ask_stream_rate_limit_is_a_plain_json_429() -> None:
+    harness = _harness(
+        ask_graph=_ReportingAnswerGraph(), ask_limiter=QuotaLimiter([RateLimitRule(1, 60)])
+    )
+    client = TestClient(create_app(api_deps=harness.deps, auth_config=AUTH))
+
+    first = client.post(ASK_STREAM_URL, json={"question": "first"})
+    second = client.post(ASK_STREAM_URL, json={"question": "second"})
+
+    assert first.status_code == 200
+    assert second.status_code == 429
+    assert second.headers["content-type"].startswith("application/json")
+    assert second.json()["code"] == "rate_limited"
+    assert int(second.headers["retry-after"]) >= 1
+
+
+def test_ask_stream_rejects_a_blank_question_as_json(client: TestClient) -> None:
+    response = client.post(ASK_STREAM_URL, json={"question": "   "})
+
+    assert response.status_code == 422
+    assert response.json()["code"] == "validation_error"
+
+
+def test_ask_stream_failure_before_any_stage_is_a_json_error() -> None:
+    harness = _harness(ask_graph=_FailingGraph())
+    client = TestClient(create_app(api_deps=harness.deps, auth_config=AUTH))
+
+    response = client.post(ASK_STREAM_URL, json={"question": "PAYE?"})
+
+    assert response.status_code == 502
+    assert response.json()["code"] == "upstream_error"
+
+
+def test_ask_stream_timeout_after_a_stage_is_an_error_event(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "ask_timeout_seconds", 0.05)
+    harness = _harness(ask_graph=_StallingGraph())
+    client = TestClient(create_app(api_deps=harness.deps, auth_config=AUTH))
+
+    response = client.post(ASK_STREAM_URL, json={"question": "PAYE?"})
+
+    assert response.status_code == 200
+    events = _sse_events(response.text)
+    assert [name for name, _ in events] == ["stage", "error"]
+    assert events[1][1] == {
+        "status": 504,
+        "code": "gateway_timeout",
+        "detail": "The answer took too long to generate",
+    }
+
+
+def test_ask_stream_body_is_size_limited(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "ask_max_body_bytes", 10)
+    client = TestClient(create_app(api_deps=_harness().deps, auth_config=AUTH))
+
+    response = client.post(ASK_STREAM_URL, json={"question": "How is PAYE withheld?"})
+
+    assert response.status_code == 413

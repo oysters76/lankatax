@@ -40,6 +40,7 @@ class AskState(TypedDict, total=False):
     attempts: int
     usage: dict[str, int]
     timings: dict[str, int]
+    corpus_size: int
 
 
 SearchRunner = Callable[[str], Awaitable[SearchOutcome]]

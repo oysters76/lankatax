@@ -7,6 +7,8 @@ resulting ``AskDeps`` to :func:`lankatax_ai.backend.services.ask.service.ask`.
 from __future__ import annotations
 
 import asyncio
+import time
+from collections.abc import Awaitable, Callable
 from typing import cast
 
 from langchain_core.language_models import BaseChatModel
@@ -20,6 +22,7 @@ from lankatax_ai.backend.guardrails import (
     QuotaLimiter,
     RateLimitRule,
 )
+from lankatax_ai.backend.ingestion.store import IngestionStore
 from lankatax_ai.backend.llm import build_embeddings, build_llm
 from lankatax_ai.backend.memory import SqlConversationStore
 from lankatax_ai.backend.services.ask.types import (
@@ -78,7 +81,27 @@ def build_ask_deps(
                 RateLimitRule(settings.ask_global_rate_limit_per_day, 86_400.0),
             ],
         ),
+        corpus_size=_cached_corpus_size(),
     )
+
+
+_CORPUS_SIZE_TTL_SECONDS = 600.0
+
+
+def _cached_corpus_size() -> Callable[[], Awaitable[int | None]]:
+    """Ingested-document count, refreshed at most every ten minutes."""
+    cached: list[tuple[float, int]] = []
+
+    async def corpus_size() -> int | None:
+        now = time.monotonic()
+        if cached and now - cached[0][0] < _CORPUS_SIZE_TTL_SECONDS:
+            return cached[0][1]
+        async with async_session() as session:
+            count = (await IngestionStore(session).status()).ingested
+        cached[:] = [(now, count)]
+        return count
+
+    return corpus_size
 
 
 def _build_graph(options: AskOptions, search_deps: SearchDeps) -> AnswerGraph:

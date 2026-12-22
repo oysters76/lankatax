@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { askQuestion } from "@/lib/api";
+import { askQuestionStream } from "@/lib/api";
+import { applyStage } from "@/lib/progress";
 import { useConversationStore } from "@/hooks/use-conversation-store";
+import type { ProgressStage } from "@/types/ask";
 import type { AssistantTurn, Turn, UserTurn } from "@/types/chat";
 import { ChatShell } from "./chat-shell";
 import { GithubPill } from "./github-pill";
@@ -22,6 +24,7 @@ export function App({ initialView }: { initialView: "home" | "chat" }) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [pending, setPending] = useState(false);
+  const [stages, setStages] = useState<ProgressStage[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [restoredSession, setRestoredSession] = useState(false);
   const restoreChecked = useRef(false);
@@ -62,10 +65,13 @@ export function App({ initialView }: { initialView: "home" | "chat" }) {
       setTurns(nextTurns);
       setIsChat(true);
       setPending(true);
+      setStages([]);
       setError(null);
 
       try {
-        const res = await askQuestion({ question: q, conversation_id: activeId });
+        const res = await askQuestionStream({ question: q, conversation_id: activeId }, (stage) =>
+          setStages((rows) => applyStage(rows, stage)),
+        );
         const assistantTurn: AssistantTurn = {
           role: "assistant",
           id: crypto.randomUUID(),
@@ -155,6 +161,7 @@ export function App({ initialView }: { initialView: "home" | "chat" }) {
             activeId={activeId}
             turns={turns}
             pending={pending}
+            stages={stages}
             error={error}
             title={currentTitle}
             onAsk={ask}

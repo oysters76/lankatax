@@ -75,7 +75,7 @@ class InputValidator:
                 )
 
         if self._structured is None or self._prompt is None:
-            return InputGuardResult(InputVerdict.allow, question=cleaned)
+            return InputGuardResult(InputVerdict.allow, question=cleaned, classified=False)
 
         try:
             messages = self._prompt.format_messages(question=cleaned, history=history)
@@ -83,7 +83,7 @@ class InputValidator:
             classification = GuardClassification.model_validate(raw)
         except Exception:
             logger.warning("Input guard classifier failed; allowing the question", exc_info=True)
-            return InputGuardResult(InputVerdict.allow, question=cleaned)
+            return InputGuardResult(InputVerdict.allow, question=cleaned, classified=False)
 
         if not classification.allowed:
             return InputGuardResult(
