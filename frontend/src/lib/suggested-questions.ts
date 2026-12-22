@@ -1,7 +1,8 @@
 // Questions the UI suggests before the user has typed anything. Each one was
-// asked on the live site on 2026-12-19 and answered with citations from the
-// IRD corpus. A suggestion that ends in "I couldn't find enough..." is a bad
-// first impression, so re-test every entry in the browser when you edit these.
+// asked on the live site on 2026-12-19 (follow-ups re-tested on 2026-12-22) and
+// answered with citations from the IRD corpus. A suggestion that ends in "I
+// couldn't find enough..." is a bad first impression, so re-test every entry in
+// the browser when you edit these.
 
 // Home-page and empty-conversation chips.
 export const STARTERS = [
@@ -19,5 +20,5 @@ export const STARTERS = [
 export const FALLBACK_FOLLOW_UPS = [
   "When is the income tax return due?",
   "What is the VAT registration threshold?",
-  "What is the penalty for late IRD filing?",
+  "What is the penalty for not filing a return of income on time?",
 ] as const;

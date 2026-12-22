@@ -5,6 +5,8 @@ import { ShieldAlert } from "lucide-react";
 import type { AssistantTurn, Turn } from "@/types/chat";
 import { AnswerMarkdown } from "./answer-markdown";
 import { CiteCard } from "./cite-card";
+import { FindAnswerGuide } from "./find-answer-guide";
+import { NOT_FOUND_REASONS } from "@/lib/find-help";
 
 const REFUSALS: Record<string, { title: string; hint: string }> = {
   off_topic: {
@@ -24,11 +26,11 @@ const REFUSALS: Record<string, { title: string; hint: string }> = {
     hint: "Please don't share personal or identifying information.",
   },
   insufficient_context: {
-    title: "Not found in the IRD documents",
+    title: "Not in the IRD documents I search",
     hint: "Try naming the tax and year, e.g. \"VAT registration threshold\" or \"income tax rates for 2025/26\".",
   },
   ungrounded: {
-    title: "Couldn't verify an answer",
+    title: "I couldn't verify an answer from the sources",
     hint: "I only answer when every statement is backed by an IRD source. Try a more specific question.",
   },
   empty: {
@@ -42,7 +44,8 @@ const REFUSALS: Record<string, { title: string; hint: string }> = {
 };
 
 
-export function ChatMessage({ turn }: { turn: Turn }) {
+/** `question` is the user message this turn answers (guides a "not found"). */
+export function ChatMessage({ turn, question = "" }: { turn: Turn; question?: string }) {
   if (turn.role === "user") {
     return (
       <div className="flex justify-end animate-reveal">
@@ -55,11 +58,12 @@ export function ChatMessage({ turn }: { turn: Turn }) {
     );
   }
 
-  return <AssistantMessage turn={turn} />;
+  return <AssistantMessage turn={turn} question={question} />;
 }
 
-function RefusalNotice({ turn }: { turn: AssistantTurn }) {
+function RefusalNotice({ turn, question }: { turn: AssistantTurn; question: string }) {
   const copy = turn.reason ? REFUSALS[turn.reason] : undefined;
+  const notFound = turn.reason !== null && NOT_FOUND_REASONS.has(turn.reason);
 
   return (
     <div className="flex items-start gap-3.5">
@@ -73,13 +77,23 @@ function RefusalNotice({ turn }: { turn: AssistantTurn }) {
         <p className="text-sm sm:text-base text-ink-secondary text-pretty leading-relaxed whitespace-pre-wrap">
           {turn.content}
         </p>
-        {copy && <p className="text-xs leading-relaxed text-ink-muted">{copy.hint}</p>}
+        {notFound ? (
+          <FindAnswerGuide question={question} />
+        ) : (
+          copy && <p className="text-xs leading-relaxed text-ink-muted">{copy.hint}</p>
+        )}
       </div>
     </div>
   );
 }
 
-function AssistantMessage({ turn }: { turn: Extract<Turn, { role: "assistant" }> }) {
+function AssistantMessage({
+  turn,
+  question,
+}: {
+  turn: Extract<Turn, { role: "assistant" }>;
+  question: string;
+}) {
   const [highlighted, setHighlighted] = useState<number | null>(null);
   const citations = turn.citations;
 
@@ -91,7 +105,7 @@ function AssistantMessage({ turn }: { turn: Extract<Turn, { role: "assistant" }>
   return (
     <article className="liquid-panel rounded-2xl p-6 flex flex-col gap-4 animate-reveal">
       {turn.refused ? (
-        <RefusalNotice turn={turn} />
+        <RefusalNotice turn={turn} question={question} />
       ) : (
         <AnswerMarkdown content={turn.content} onCiteClick={handleCiteClick} />
       )}

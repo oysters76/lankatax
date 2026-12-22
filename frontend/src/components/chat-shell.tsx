@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { Menu, PanelLeftOpen } from "lucide-react";
+import { NOT_FOUND_REASONS, suggestionsFor } from "@/lib/find-help";
 import { FALLBACK_FOLLOW_UPS } from "@/lib/suggested-questions";
 import { cn } from "@/lib/utils";
 import {
@@ -47,6 +48,12 @@ function writeSidebarCollapsed(collapsed: boolean): void {
   sidebarListeners.forEach((callback) => callback());
 }
 
+/** The user message that the turn at `index` answers, or "" if there is none. */
+function questionBefore(turns: Turn[], index: number): string {
+  const previous = turns[index - 1];
+  return previous?.role === "user" ? previous.content : "";
+}
+
 export function ChatShell({
   conversations,
   activeId,
@@ -89,7 +96,11 @@ export function ChatShell({
   for (let i = turns.length - 1; i >= 0; i -= 1) {
     const turn = turns[i];
     if (turn.role !== "assistant") continue;
-    followUps = turn.followUpQuestions?.length ? turn.followUpQuestions : FALLBACK_FOLLOW_UPS;
+    if (turn.refused && turn.reason !== null && NOT_FOUND_REASONS.has(turn.reason)) {
+      followUps = suggestionsFor(questionBefore(turns, i));
+    } else {
+      followUps = turn.followUpQuestions?.length ? turn.followUpQuestions : FALLBACK_FOLLOW_UPS;
+    }
     break;
   }
 
@@ -167,8 +178,8 @@ export function ChatShell({
         {/* Thread */}
         <main className="flex-1 w-full max-w-3xl mx-auto px-6 py-6 flex flex-col gap-6 overflow-y-auto">
           <div className="flex flex-col gap-6">
-            {turns.map((t) => (
-              <ChatMessage key={t.id} turn={t} />
+            {turns.map((t, i) => (
+              <ChatMessage key={t.id} turn={t} question={questionBefore(turns, i)} />
             ))}
             {pending && <EmberStatus stages={stages} />}
             {error && !pending && (
