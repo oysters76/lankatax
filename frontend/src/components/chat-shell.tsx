@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Menu, PanelLeftOpen } from "lucide-react";
 import { NOT_FOUND_REASONS, suggestionsFor } from "@/lib/find-help";
 import { FALLBACK_FOLLOW_UPS } from "@/lib/suggested-questions";
@@ -84,6 +84,21 @@ export function ChatShell({
     onNew: onNewConversation,
   };
 
+  // The mobile drawer closes once a conversation is picked or a new one started,
+  // so the chosen conversation is what the user sees.
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const drawerListProps = {
+    ...listProps,
+    onSelect: (id: string) => {
+      setDrawerOpen(false);
+      onSelectConversation(id);
+    },
+    onNew: () => {
+      setDrawerOpen(false);
+      onNewConversation();
+    },
+  };
+
   // Keep the newest message in view when a question is sent and when it is answered.
   const threadEndRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -152,7 +167,7 @@ export function ChatShell({
         <div className="max-w-3xl mx-auto w-full px-6 pt-6 pb-4 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2 min-w-0">
             <div className="md:hidden shrink-0">
-              <Sheet>
+              <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
                 <SheetTrigger asChild>
                   <button
                     type="button"
@@ -166,7 +181,7 @@ export function ChatShell({
                   <SheetHeader className="sr-only">
                     <SheetTitle>Conversations</SheetTitle>
                   </SheetHeader>
-                  <ConversationList {...listProps} />
+                  <ConversationList {...drawerListProps} />
                 </SheetContent>
               </Sheet>
             </div>
