@@ -46,6 +46,9 @@ export async function askQuestionStream(
     body: JSON.stringify(payload),
   });
 
+  // An API without the stream route (e.g. deployed behind this frontend):
+  // answer without live progress rather than fail.
+  if (res.status === 404 || res.status === 405) return askQuestion(payload);
   // Quota, validation and busy errors arrive before the stream, as plain JSON.
   if (!res.ok) throw await errorFrom(res);
   if (!res.body) throw new Error("The answer stream was empty. Please try again.");
