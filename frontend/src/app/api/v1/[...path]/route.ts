@@ -73,7 +73,9 @@ async function forward(request: NextRequest): Promise<Response> {
       body: hasBody ? await request.arrayBuffer() : undefined,
       redirect: "manual",
       cache: "no-store",
-      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+      // Stop the upstream call when the browser goes away (e.g. mid-stream),
+      // so the API cancels the answer run instead of finishing it for nobody.
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)]),
     });
   } catch (error) {
     if (error instanceof DOMException && error.name === "TimeoutError") {

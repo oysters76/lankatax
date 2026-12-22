@@ -52,13 +52,16 @@ class OutputChecker:
     ) -> OutputGuardResult:
         sanitized = redact_pii(answer.strip())
         if not sanitized:
-            return OutputGuardResult(OutputVerdict.refuse, GuardrailReason.empty)
+            return OutputGuardResult(
+                OutputVerdict.refuse, GuardrailReason.empty, grounding_checked=False
+            )
 
         if len(sanitized) > limits.MAX_ANSWER_CHARS:
             return OutputGuardResult(
                 OutputVerdict.refuse,
                 GuardrailReason.too_long,
                 detail=f"answer over {limits.MAX_ANSWER_CHARS} characters",
+                grounding_checked=False,
             )
 
         if DANGEROUS_HTML_RE.search(sanitized):
@@ -66,6 +69,7 @@ class OutputChecker:
                 OutputVerdict.refuse,
                 GuardrailReason.unsafe,
                 detail="answer contains raw HTML",
+                grounding_checked=False,
             )
 
         invalid = [
@@ -79,6 +83,7 @@ class OutputChecker:
                 GuardrailReason.ungrounded,
                 answer=sanitized,
                 detail=f"unknown citation numbers: {sorted(set(invalid))}",
+                grounding_checked=False,
             )
 
         if not CITATION_RE.search(sanitized):
@@ -89,10 +94,11 @@ class OutputChecker:
                 GuardrailReason.ungrounded,
                 answer=sanitized,
                 detail="answer has no citations",
+                grounding_checked=False,
             )
 
         if self._structured is None or self._prompt is None:
-            return OutputGuardResult(OutputVerdict.ok, answer=sanitized)
+            return OutputGuardResult(OutputVerdict.ok, answer=sanitized, grounding_checked=False)
 
         try:
             messages = self._prompt.format_messages(
@@ -104,7 +110,7 @@ class OutputChecker:
             grounding = GroundingCheck.model_validate(raw)
         except Exception:
             logger.warning("Output guard classifier failed; accepting the answer", exc_info=True)
-            return OutputGuardResult(OutputVerdict.ok, answer=sanitized)
+            return OutputGuardResult(OutputVerdict.ok, answer=sanitized, grounding_checked=False)
 
         if not grounding.grounded:
             return OutputGuardResult(

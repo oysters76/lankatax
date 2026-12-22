@@ -11,6 +11,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
+import type { ProgressStage } from "@/types/ask";
 import type { Conversation, Turn } from "@/types/chat";
 import { ChatMessage } from "./chat-message";
 import { CommandPill } from "./command-pill";
@@ -51,6 +52,7 @@ export function ChatShell({
   activeId,
   turns,
   pending,
+  stages,
   error,
   title,
   onAsk,
@@ -61,6 +63,7 @@ export function ChatShell({
   activeId: string | null;
   turns: Turn[];
   pending: boolean;
+  stages: ProgressStage[];
   error: string | null;
   title: string;
   onAsk: (question: string) => void;
@@ -80,7 +83,7 @@ export function ChatShell({
     if (turns.length === 0 && !pending) return;
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     threadEndRef.current?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "end" });
-  }, [turns.length, pending, error]);
+  }, [turns.length, pending, stages.length, error]);
 
   let followUps: readonly string[] = FALLBACK_FOLLOW_UPS;
   for (let i = turns.length - 1; i >= 0; i -= 1) {
@@ -167,7 +170,7 @@ export function ChatShell({
             {turns.map((t) => (
               <ChatMessage key={t.id} turn={t} />
             ))}
-            {pending && <EmberStatus />}
+            {pending && <EmberStatus stages={stages} />}
             {error && !pending && (
               <div className="liquid-panel rounded-2xl p-4 border-accent-crimson/40 animate-reveal">
                 <span className="font-mono text-xs text-accent-crimson">{error}</span>

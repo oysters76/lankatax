@@ -34,3 +34,13 @@ export interface AskResponse {
   conversation_title: string;
   links?: Record<string, unknown>;
 }
+
+/** One real step of the answer pipeline, as streamed by POST /api/v1/ask/stream. */
+export type ProgressStageName = "guard_input" | "condense" | "retrieve" | "answer" | "guard_output";
+
+export interface ProgressStage {
+  stage: ProgressStageName;
+  status: "active" | "done";
+  label: string;
+  detail: Record<string, number>;
+}

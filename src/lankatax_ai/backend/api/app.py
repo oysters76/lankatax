@@ -31,6 +31,8 @@ from lankatax_ai.backend.db.session import dispose_engine
 __all__ = ["create_app"]
 
 TITLE = "LankaTax API"
+# Both ask routes take the same body; cap it before parsing.
+_ASK_PATHS = frozenset({"/api/v1/ask", "/api/v1/ask/stream"})
 VERSION = "0.1.0"
 DESCRIPTION = (
     "Retrieval-augmented answers over Sri Lankan tax documents.\n\n"
@@ -77,7 +79,7 @@ def create_app(
         request: Request,
         call_next: Callable[[Request], Awaitable[Response]],
     ) -> Response:
-        if request.url.path == "/api/v1/ask" and request.method == "POST":
+        if request.url.path in _ASK_PATHS and request.method == "POST":
             length = request.headers.get("content-length")
             if length and length.isdigit() and int(length) > settings.ask_max_body_bytes:
                 body = error_payload(

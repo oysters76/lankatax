@@ -8,6 +8,7 @@ import time
 
 from langchain_core.language_models import BaseChatModel
 
+from lankatax_ai.backend.chat import progress
 from lankatax_ai.backend.chat.constants import (
     AUTHOR_ANSWER,
     DEFAULT_REFUSAL,
@@ -77,6 +78,38 @@ def _usage(state: AskState, calls: int = 0) -> dict[str, int]:
     return usage
 
 
+def _report_retrieved(evidence: Evidence) -> None:
+    passages = len(evidence.chunks)
+    documents = len({str(chunk.document_id) for chunk in evidence.chunks})
+    if passages == 0:
+        label = progress.RETRIEVE_DONE_NONE
+    else:
+        label = progress.RETRIEVE_DONE.format(
+            passages=progress.plural(passages, "passage"),
+            documents=progress.plural(documents, "document"),
+        )
+    progress.report("retrieve", "done", label, passages=passages, documents=documents)
+
+
+def _report_checked(result: OutputGuardResult, *, retried: bool) -> None:
+    # Only talk about claims and sources when a model actually compared them.
+    retrying = result.verdict is OutputVerdict.retry and not retried
+    if result.grounding_checked:
+        if result.verdict is OutputVerdict.ok:
+            label = progress.GUARD_OUTPUT_OK
+        elif retrying:
+            label = progress.GUARD_OUTPUT_RETRY
+        else:
+            label = progress.GUARD_OUTPUT_REFUSED
+    elif result.verdict is OutputVerdict.ok:
+        label = progress.GUARD_OUTPUT_UNCHECKED
+    elif retrying:
+        label = progress.GUARD_OUTPUT_FORMAT_RETRY
+    else:
+        label = progress.GUARD_OUTPUT_FORMAT_FAILED
+    progress.report("guard_output", "done", label)
+
+
 class AskNodes:
     """Node implementations bound to one model, search runner and config."""
 
@@ -115,9 +148,16 @@ class AskNodes:
         if not self._guard_input or self._input_validator is None:
             return update
 
+        progress.report("guard_input", "active", progress.GUARD_INPUT_ACTIVE)
         result: InputGuardResult = await self._input_validator.validate(
             question, history=_history_text(state.get("history") or [])
         )
+        if result.verdict is not InputVerdict.refuse:
+            progress.report(
+                "guard_input",
+                "done",
+                progress.GUARD_INPUT_DONE if result.classified else progress.GUARD_INPUT_UNCHECKED,
+            )
         update["input_guard"] = result
         update["question"] = result.question or question
         update["standalone_query"] = result.question or question
@@ -139,6 +179,7 @@ class AskNodes:
                 "timings": _timings(state, "condense", started),
             }
 
+        progress.report("condense", "active", progress.CONDENSE_ACTIVE)
         try:
             messages = self._condense_prompt.format_messages(
                 history=_history_text(history),
@@ -147,9 +188,11 @@ class AskNodes:
             raw = await self._condense_llm.ainvoke(messages)
             parsed = CondensedQuestion.model_validate(raw)
             query = parsed.question.strip() or question
+            progress.report("condense", "done", progress.CONDENSE_DONE)
         except Exception:
             logger.warning("Question condensing failed; using the raw question", exc_info=True)
             query = question
+            progress.report("condense", "done", progress.CONDENSE_SKIPPED)
 
         return {
             "standalone_query": query,
@@ -159,10 +202,22 @@ class AskNodes:
 
     async def retrieve(self, state: AskState) -> AskState:
         started = time.perf_counter()
+        corpus_size = state.get("corpus_size") or 0
+        if corpus_size > 0:
+            progress.report(
+                "retrieve",
+                "active",
+                progress.RETRIEVE_ACTIVE_SIZED.format(documents=corpus_size),
+                documents=corpus_size,
+            )
+        else:
+            progress.report("retrieve", "active", progress.RETRIEVE_ACTIVE)
         outcome = await self._search(state.get("standalone_query") or state["question"])
+        evidence = Evidence(tuple(outcome.results))
+        _report_retrieved(evidence)
         # Retrieval order is citation order: block [1] is results[0], always.
         return {
-            "evidence": Evidence(tuple(outcome.results)),
+            "evidence": evidence,
             "timings": _timings(state, "retrieve", started),
         }
 
@@ -205,8 +260,19 @@ class AskNodes:
             context=evidence.text,
             history=_history_text(state.get("history") or []),
         )
+        progress.report(
+            "answer",
+            "active",
+            progress.ANSWER_STRICT_ACTIVE if strict else progress.ANSWER_ACTIVE,
+        )
         raw = await self._answer_llm.ainvoke(messages)
         draft = AnswerDraft.model_validate(raw)
+        if not draft.insufficient_context:
+            progress.report(
+                "answer",
+                "done",
+                progress.ANSWER_STRICT_DONE if strict else progress.ANSWER_DONE,
+            )
 
         update: AskState = {
             "draft": draft,
@@ -234,12 +300,14 @@ class AskNodes:
             }
 
         evidence = state.get("evidence") or Evidence()
+        progress.report("guard_output", "active", progress.GUARD_OUTPUT_ACTIVE)
         result = await self._output_checker.check(
             question=state.get("question") or "",
             answer=answer,
             context=evidence.text,
             citation_count=len(evidence.chunks),
         )
+        _report_checked(result, retried=state.get("attempts", 0) >= 1)
         update: AskState = {
             "output_guard": result,
             "answer": result.answer or answer,

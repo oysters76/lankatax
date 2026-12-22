@@ -54,6 +54,8 @@ class InputGuardResult:
     question: str = ""
     detail: str = ""
     meta: bool = False
+    # False when the classifier could not run and the question was let through.
+    classified: bool = True
 
     @property
     def allowed(self) -> bool:
@@ -69,6 +71,10 @@ class OutputGuardResult:
     answer: str = ""
     unsupported: tuple[str, ...] = ()
     detail: str = ""
+    # False when no model compared the claims with the sources: a deterministic
+    # check decided (empty, too long, HTML, citation markers), no checker is
+    # configured, or the checker failed and the answer was accepted unchecked.
+    grounding_checked: bool = True
 
     @property
     def passed(self) -> bool:

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from datetime import date
 from typing import Any, Protocol
 
@@ -132,3 +132,5 @@ class AskDeps:
     conversation_store: ConversationStore
     rate_limiter: RateLimiterPort
     slots: asyncio.Semaphore | None = None
+    # Best-effort count of searchable documents, shown while retrieving.
+    corpus_size: Callable[[], Awaitable[int | None]] | None = None
