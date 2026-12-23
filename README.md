@@ -9,10 +9,8 @@
 </p>
 
 <p align="center">
-  <a href="LIVE_DEMO_URL">Try me</a> ·
-  <a href="LOOM_URL">Walkthrough</a>
+  <a href="https://rag.risira.dev">Try me</a>
 </p>
-<!-- Replace LIVE_DEMO_URL and LOOM_URL before publishing. -->
 
 <p align="center">
   <a href="https://github.com/oysters76/lankatax/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/oysters76/lankatax/ci.yml?branch=main&style=flat-square&label=CI" alt="CI"></a>
@@ -48,6 +46,8 @@ Current run:
 | RAGAS context precision | 0.714 |
 | RAGAS recall | 1.000 |
 | p95 latency | 13.0 s |
+
+[Full report](docs/latest-eval.md)
 
 ## Architecture
 
