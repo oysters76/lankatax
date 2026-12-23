@@ -47,7 +47,7 @@ Current run:
 | RAGAS recall | 1.000 |
 | p95 latency | 13.0 s |
 
-The full report for this run, including the one failing case, is in [docs/latest-eval.md](docs/latest-eval.md).
+[Full report](docs/latest-eval.md)
 
 ## Architecture
 

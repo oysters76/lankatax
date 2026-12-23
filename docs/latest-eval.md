@@ -59,20 +59,6 @@ A copy of the generated report for the run behind the README numbers. Raw report
 | `fact_failure:office,floor` | 1 |
 | `source_failure` | 1 |
 
-## Failing steps
-
-### tax-residency-certificate — step 1
-
-- Question: Where can I obtain a tax residency certificate?
-- Expected: answer; facts ['office', 'floor']; reasons []
-- Failed checks: ['sources', 'facts']
-- Failure modes: ['source_failure', 'fact_failure:office,floor']
-- Error: none
-
-```text
-You can obtain a Tax Residency Certificate (TRC) from the Inland Revenue Department (IRD) in Sri Lanka. The application for a TRC must be made in the prescribed form issued by the IRD. You can download the relevant application form from the IRD's official website at https://www.ird.gov.lk/en/Downloads/SitePages/Forms.aspx?menuid=1603. Additionally, you may need to submit supporting documents such as a scanned copy of your National Identity Card (NIC), passport bio-page, visa pages, and any previously issued TRC if applicable. The application can be submitted electronically to the International…
-```
-
 ## RAGAS scores per case
 
 | Case | Faithfulness | Answer relevancy | Factual correctness | Context precision | Context recall | Errors |
