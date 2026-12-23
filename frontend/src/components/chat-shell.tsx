@@ -245,7 +245,11 @@ export function ChatShell({
             <CommandPill
               onSubmit={onAsk}
               pending={pending}
-              placeholder="Ask a follow-up about IRD rules, RAMIS, or tax slabs..."
+              placeholder={
+                turns.length === 0
+                  ? "Ask about income tax rates, VAT, TIN registration, or tax relief..."
+                  : "Ask a follow-up about IRD rules, RAMIS, or tax slabs..."
+              }
             />
             <p className="text-xs text-ink-muted text-right">
               Not tax advice · Verify at{" "}
