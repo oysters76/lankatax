@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://rag.risira.dev">Try me</a>
+  <a href="https://rag.risira.dev">Try me</a> · <a href="https://www.youtube.com/watch?v=ft8Xx1LRxMM">Watch the demo</a>
 </p>
 
 <p align="center">
